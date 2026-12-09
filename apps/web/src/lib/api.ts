@@ -46,22 +46,71 @@ export async function api<T>(
     signal?: AbortSignal;
   } = {},
 ): Promise<T> {
-  const response = await fetch(`${API_URL}${path}`, {
-    method: options.method ?? 'GET',
-    credentials: 'include',
-    signal: options.signal,
-    headers: {
+  const read = !options.method || options.method === 'GET';
+  const controller = new AbortController();
+  const { signal } = controller;
+  const caller = options.signal;
+  caller?.throwIfAborted();
+  const cancel = () => controller.abort(caller?.reason);
+  caller?.addEventListener('abort', cancel, { once: true });
+  // The deadline includes reading the body. A write can already be committed
+  // when the connection stalls, so report its outcome as unknown.
+  const timer = setTimeout(
+    () =>
+      controller.abort(
+        new ApiError(
+          408,
+          read
+            ? 'The service took too long to respond. Please try again.'
+            : 'The service took too long to confirm the change. Check its status before retrying.',
+        ),
+      ),
+    read ? 15_000 : 30_000,
+  );
+  try {
+    const response = await fetch(`${API_URL}${path}`, {
+      method: options.method ?? 'GET',
+      credentials: 'include',
+      signal,
+      headers: {
+        ...(options.body !== undefined
+          ? { 'Content-Type': 'application/json' }
+          : {}),
+        ...(options.key ? { 'Idempotency-Key': options.key } : {}),
+      },
       ...(options.body !== undefined
-        ? { 'Content-Type': 'application/json' }
+        ? { body: JSON.stringify(options.body) }
         : {}),
-      ...(options.key ? { 'Idempotency-Key': options.key } : {}),
-    },
-    ...(options.body !== undefined
-      ? { body: JSON.stringify(options.body) }
-      : {}),
-  });
+    });
+    return await readResponse(response, path, schema, signal);
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    signal.throwIfAborted();
+    if (error instanceof TypeError)
+      throw new ApiError(
+        503,
+        read
+          ? 'Cannot reach the service. Check your connection and try again.'
+          : 'Connection lost before the change was confirmed. Check its status before retrying.',
+      );
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    caller?.removeEventListener('abort', cancel);
+  }
+}
+
+async function readResponse<T>(
+  response: Response,
+  path: string,
+  schema: z.ZodType<T>,
+  signal: AbortSignal,
+): Promise<T> {
   if (!response.ok) {
     const payload: unknown = await response.json().catch(() => null);
+    // Access decisions from the headers still apply if the error body stalls.
+    if (response.status !== 401 && response.status !== 403)
+      signal.throwIfAborted();
     const body = errorBodySchema.safeParse(payload);
     const retryAfter = response.headers.get('Retry-After');
     const retryAfterMs = retryAfter
@@ -90,6 +139,7 @@ export async function api<T>(
     response.status === 204
       ? undefined
       : await response.json().catch(() => {
+          signal.throwIfAborted();
           throw new ApiError(
             502,
             'The server returned an unreadable response. Please try again.',

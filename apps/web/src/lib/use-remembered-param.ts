@@ -9,13 +9,15 @@ import { useHydrated } from './use-hydrated';
  * into the URL, so a link or reload always names what it shows.
  *
  * Returns null until storage can be read, since the server cannot know it, and
- * undefined when there is nothing to show.
+ * undefined when there is nothing to show. Route loading components pass
+ * persist=false so they can read the view without rewriting the destination URL.
  */
 export function useRememberedParam<Value extends string>(
   name: string,
   storageKey: string,
   values: readonly Value[],
   fallback?: Value,
+  persist = true,
 ) {
   const params = useSearchParams();
   const hydrated = useHydrated();
@@ -26,10 +28,12 @@ export function useRememberedParam<Value extends string>(
   const value = inUrl
     ? named
     : hydrated
-      ? ((saved) => (isValue(saved) ? saved : fallback))(read(storageKey))
+      ? ((saved) => (isValue(saved) ? saved : fallback))(
+          readRememberedParam(storageKey),
+        )
       : null;
   useEffect(() => {
-    if (!value) return;
+    if (!persist || !value) return;
     if (inUrl) write(storageKey, value);
     else {
       // This fills in what is already shown rather than navigating. The
@@ -40,7 +44,7 @@ export function useRememberedParam<Value extends string>(
       url.searchParams.set(name, value);
       window.history.replaceState(null, '', url);
     }
-  }, [inUrl, name, storageKey, value]);
+  }, [inUrl, name, persist, storageKey, value]);
   return {
     value,
     /** Drops the saved value, so a URL without one falls back again. */
@@ -48,7 +52,7 @@ export function useRememberedParam<Value extends string>(
   };
 }
 
-function read(key: string) {
+function readRememberedParam(key: string) {
   try {
     return localStorage.getItem(key);
   } catch {

@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import { RecordLink } from '@/components/records/record-link';
 import type { StockCuttingOutcome } from '@roller-bay/shared/stock-items';
 import type { MeasurementUnits } from '@roller-bay/shared/users';
 import { RecordValues } from '@/components/records/record-values';
@@ -31,9 +31,9 @@ export function SubmittedCuttingResults({
           <div className="submitted-stock-heading">
             <h4>
               Stock item{' '}
-              <Link href={`/stock-items/${item.stockItemId}`}>
+              <RecordLink href={`/stock-items/${item.stockItemId}`}>
                 {shortId(item.stockItemId)}
-              </Link>
+              </RecordLink>
             </h4>
             <span>{outcomeLabels[item.outcome]}</span>
           </div>

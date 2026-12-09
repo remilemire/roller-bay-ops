@@ -1,4 +1,5 @@
 'use client';
+import { AllocationEditorLayout } from './allocation-editor-layout';
 import { useHydrated } from '@/lib/use-hydrated';
 import { ApiError } from '@/lib/api';
 import { RequirementsEditor } from './requirements-editor';
@@ -22,12 +23,12 @@ import {
   type AllocationValidation,
   requirementInput,
 } from '@roller-bay/shared/allocations';
-import { Save, Check, Plus } from 'lucide-react';
+import { Save, Check } from 'lucide-react';
 import type { WorkOrder } from '@roller-bay/shared/work-orders';
 import { Lookup } from '@/components/ui/lookup';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
-import { ErrorNotice, PageHeading } from '@/components/ui/feedback';
+import { ErrorNotice } from '@/components/ui/feedback';
 import {
   blindCount,
   lookupUnallocatedOrders,
@@ -199,12 +200,13 @@ export function AllocationEditor({
     onError: (error) => {
       showIssues(error);
       if (
+        ownsPending &&
         error instanceof ApiError &&
         error.status >= 400 &&
         error.status < 500 &&
-        error.status !== 409
+        ![408, 409].includes(error.status)
       )
-        if (ownsPending) finishRequest(scope);
+        finishRequest(scope);
     },
     onSuccess: async (record) => {
       if (ownsPending) finishRequest(scope);
@@ -350,30 +352,26 @@ export function AllocationEditor({
     active?.orderNumber ?? order?.orderNumber ?? initial?.orderNumber;
   return (
     <>
-      <PageHeading
-        eyebrow={
-          active
-            ? 'EDIT ACTIVE PLAN'
-            : saved
-              ? `SHARED DRAFT · REVISION ${saved.revision}`
-              : 'FROM ORDER TO CUTTING PLAN'
+      <AllocationEditorLayout
+        active={!!active}
+        revision={saved?.revision}
+        orderNumber={orderNumber}
+        notices={
+          <>
+            {orderQuery.error && (
+              <ErrorNotice
+                error={orderQuery.error}
+                retry={() => void orderQuery.refetch()}
+              />
+            )}
+            {/* An issue with an active plan's order, which has no picker. */}
+            {active && errors.workOrderId?.message && (
+              <p className="notice notice-error" role="alert">
+                Order {orderNumber}: {errors.workOrderId.message}
+              </p>
+            )}
+          </>
         }
-        title={`${active ? 'Replan' : 'Allocate'} ${orderNumber ?? 'order'}`}
-        description="Enter the order's blinds, then generate a cutting plan or build one by hand."
-      />
-      {orderQuery.error && (
-        <ErrorNotice
-          error={orderQuery.error}
-          retry={() => void orderQuery.refetch()}
-        />
-      )}
-      {/* An issue with an active plan's order, which has no picker. */}
-      {active && errors.workOrderId?.message && (
-        <p className="notice notice-error" role="alert">
-          Order {orderNumber}: {errors.workOrderId.message}
-        </p>
-      )}
-      <form
         onSubmit={form.handleSubmit((value) => {
           // A replan is confirmed as it saves, so its count is checked first.
           if (active) {
@@ -382,73 +380,52 @@ export function AllocationEditor({
           }
           save.mutate(value);
         })}
-      >
-        <fieldset disabled={busy} className="form-fieldset">
-          <div className="stack">
-            <section className="panel">
-              <div className="panel-heading">
-                <div>
-                  <h2>Order</h2>
-                  <p>
-                    {active
-                      ? 'A plan stays with its order.'
-                      : 'Orders with no allocation yet.'}
-                  </p>
-                </div>
-                {!active && addOrder && (
-                  <Button
-                    variant="outline"
-                    type="button"
-                    onClick={() => setAdding('')}
-                  >
-                    <Plus size={16} />
-                    Add order
-                  </Button>
-                )}
-              </div>
-              <div className="panel-body">
-                {active ? (
-                  <p>{order ? orderLabel(order) : active.orderNumber}</p>
-                ) : (
-                  <Lookup
-                    label="Order"
-                    value={values.workOrderId}
-                    onChange={(id) => {
-                      form.setValue('workOrderId', id, { shouldDirty: true });
-                      form.clearErrors('workOrderId');
-                    }}
-                    queryKey={[...workOrdersKey, 'unallocated']}
-                    load={lookupUnallocatedOrders}
-                    selectedLabel={order && orderLabel(order)}
-                    error={errors.workOrderId?.message}
-                    // A full number that matches no listed order can be
-                    // added from here.
-                    create={
-                      addOrder && {
-                        label: (search, items) =>
-                          /^\d{6}$/.test(search) &&
-                          !items.some((item) =>
-                            item.label.startsWith(`${search} `),
-                          )
-                            ? `Create order ${search}`
-                            : null,
-                        onSelect: setAdding,
-                      }
-                    }
-                  />
-                )}
-                {/* Planning can go ahead; the API confirms nothing until
+        busy={busy}
+        onAddOrder={addOrder ? () => setAdding('') : undefined}
+        orderPicker={
+          <>
+            {active ? (
+              <p>{order ? orderLabel(order) : active.orderNumber}</p>
+            ) : (
+              <Lookup
+                label="Order"
+                value={values.workOrderId}
+                onChange={(id) => {
+                  form.setValue('workOrderId', id, { shouldDirty: true });
+                  form.clearErrors('workOrderId');
+                }}
+                queryKey={[...workOrdersKey, 'unallocated']}
+                load={lookupUnallocatedOrders}
+                selectedLabel={order && orderLabel(order)}
+                error={errors.workOrderId?.message}
+                // A full number that matches no listed order can be
+                // added from here.
+                create={
+                  addOrder && {
+                    label: (search, items) =>
+                      /^\d{6}$/.test(search) &&
+                      !items.some((item) => item.label.startsWith(`${search} `))
+                        ? `Create order ${search}`
+                        : null,
+                    onSelect: setAdding,
+                  }
+                }
+              />
+            )}
+            {/* Planning can go ahead; the API confirms nothing until
                     the fabric is received. */}
-                {!active &&
-                  !!order?.backOrder?.awaitingPurchaseOrderNumbers.length && (
-                    <p className="order-count">
-                      Back-ordered: waiting on PO{' '}
-                      {order.backOrder.awaitingPurchaseOrderNumbers.join(', ')}.
-                      It can be confirmed once received.
-                    </p>
-                  )}
-              </div>
-            </section>
+            {!active &&
+              !!order?.backOrder?.awaitingPurchaseOrderNumbers.length && (
+                <p className="order-count">
+                  Back-ordered: waiting on PO{' '}
+                  {order.backOrder.awaitingPurchaseOrderNumbers.join(', ')}. It
+                  can be confirmed once received.
+                </p>
+              )}
+          </>
+        }
+        editors={
+          <>
             <RequirementsEditor
               form={form}
               units={units}
@@ -461,8 +438,9 @@ export function AllocationEditor({
               onGenerate={() => planning.mutate('optimize')}
               onValidate={() => planning.mutate('validate')}
             />
-          </div>
-        </fieldset>
+          </>
+        }
+      >
         {!busy &&
           priorSearch.success &&
           priorSearch.data.expectedRevision === target?.revision && (
@@ -619,7 +597,7 @@ export function AllocationEditor({
             </Button>
           )}
         </div>
-      </form>
+      </AllocationEditorLayout>
       {saved && conflict && (
         <div className="notice notice-warning">
           <div>

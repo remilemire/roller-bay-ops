@@ -1,4 +1,5 @@
 'use client';
+import { EmployeesPageLayout, EmployeesAccess } from './employees-layout';
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
@@ -12,26 +13,17 @@ import { issuePath } from '@/lib/errors';
 import { fieldIssues } from '@/lib/field-issues';
 import { useListParams } from '@/lib/use-list-params';
 import { api } from '@/lib/api';
-import { useCanManage } from '@/features/auth';
 import { listUsers } from '@/features/users';
 import { Button } from '@/components/ui/button';
 import { TextField } from '@/components/ui/field';
 import { Lookup } from '@/components/ui/lookup';
 import { Dialog } from '@/components/ui/dialog';
-import { SearchToolbar } from '@/components/ui/search-toolbar';
-import {
-  Empty,
-  PageHeading,
-  Loading,
-  ErrorNotice,
-  Status,
-} from '@/components/ui/feedback';
+import { Empty, ErrorNotice, Status } from '@/components/ui/feedback';
 export function EmployeesScreen() {
-  const canManage = useCanManage();
-  return canManage ? (
-    <EmployeeDirectory />
-  ) : (
-    <p>Only admins can manage employees.</p>
+  return (
+    <EmployeesAccess>
+      <EmployeeDirectory />
+    </EmployeesAccess>
   );
 }
 function EmployeeDirectory() {
@@ -50,68 +42,48 @@ function EmployeeDirectory() {
     ) ?? [];
   return (
     <>
-      <PageHeading
-        title="Employees"
-        description="Names and initials used to record completed work."
+      <EmployeesPageLayout
+        onAdd={() => setEditing(null)}
+        pending={query.isPending}
+        notice={
+          query.error ? (
+            <ErrorNotice
+              error={query.error}
+              retry={() => void query.refetch()}
+            />
+          ) : null
+        }
+        footer={
+          !query.error &&
+          !query.isPending &&
+          !employees.length && (
+            <Empty
+              title={
+                params.search ? 'No matching employees' : 'No employees yet'
+              }
+            >
+              {params.search
+                ? 'Try another name or initials.'
+                : 'Add employees so stations can attribute completed work.'}
+            </Empty>
+          )
+        }
       >
-        <Button onClick={() => setEditing(null)}>Add employee</Button>
-      </PageHeading>
-      <SearchToolbar
-        search={params.search}
-        onSearch={(search) => params.set({ search })}
-        placeholder="Find employee…"
-      />
-      {query.isPending ? (
-        <Loading />
-      ) : query.error ? (
-        <ErrorNotice error={query.error} retry={() => void query.refetch()} />
-      ) : (
-        <section className="panel">
-          <div className="data-table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Name</th>
-                  <th>Initials</th>
-                  <th>Status</th>
-                  <th className="table-actions">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {employees.map((e) => (
-                  <tr key={e.id}>
-                    <td className="table-cell-wrap">{e.name}</td>
-                    <td>{e.initials}</td>
-                    <td>
-                      <Status value={e.isActive ? 'active' : 'inactive'} />
-                    </td>
-                    <td className="table-actions">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => setEditing(e)}
-                      >
-                        Edit
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {!employees.length && (
-              <Empty
-                title={
-                  params.search ? 'No matching employees' : 'No employees yet'
-                }
-              >
-                {params.search
-                  ? 'Try another name or initials.'
-                  : 'Add employees so stations can attribute completed work.'}
-              </Empty>
-            )}
-          </div>
-        </section>
-      )}
+        {employees.map((e) => (
+          <tr key={e.id}>
+            <td className="table-cell-wrap">{e.name}</td>
+            <td>{e.initials}</td>
+            <td>
+              <Status value={e.isActive ? 'active' : 'inactive'} />
+            </td>
+            <td className="table-actions">
+              <Button variant="ghost" size="sm" onClick={() => setEditing(e)}>
+                Edit
+              </Button>
+            </td>
+          </tr>
+        ))}
+      </EmployeesPageLayout>
       {editing !== undefined && (
         <EmployeeEditor
           employee={editing}

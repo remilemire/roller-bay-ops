@@ -29,3 +29,14 @@ export function useListParams() {
     },
   };
 }
+
+/** Keep visible rows during a search or page turn within the same status tab. */
+export function keepRowsInView(view: string | null | undefined) {
+  return {
+    meta: { listView: view },
+    placeholderData: <T>(
+      rows: T | undefined,
+      previous?: { meta?: Record<string, unknown> },
+    ) => (previous?.meta?.listView === view ? rows : undefined),
+  };
+}

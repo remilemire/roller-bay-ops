@@ -1,5 +1,6 @@
 'use client';
-import Link from 'next/link';
+import { SkeletonText } from '@/components/ui/skeleton-text';
+import { RecordLink } from '@/components/records/record-link';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { historySchema, type AuditRecordType } from '@roller-bay/shared/audit';
@@ -26,7 +27,14 @@ export function History({ type, id }: { type: AuditRecordType; id: string }) {
       </div>
       <div className="panel-body">
         {query.isPending ? (
-          <Loading />
+          <Loading label="Loading history…">
+            <details>
+              <summary>
+                <SkeletonText width="16ch" /> — <SkeletonText /> ·{' '}
+                <SkeletonText width="14ch" />
+              </summary>
+            </details>
+          </Loading>
         ) : query.error ? (
           <ErrorNotice error={query.error} retry={() => void query.refetch()} />
         ) : (
@@ -83,9 +91,9 @@ export function History({ type, id }: { type: AuditRecordType; id: string }) {
                         .filter((c) => c.recordId !== id)
                         .map((c) => (
                           <li key={`${c.recordType}:${c.recordId}`}>
-                            <Link href={`/${c.recordType}/${c.recordId}`}>
+                            <RecordLink href={`/${c.recordType}/${c.recordId}`}>
                               {c.recordType} · {shortId(c.recordId)}
-                            </Link>
+                            </RecordLink>
                           </li>
                         ))}
                     </ul>

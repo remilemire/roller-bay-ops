@@ -1,5 +1,6 @@
 import { Fragment } from 'react';
 import Link from 'next/link';
+import { RecordLink } from '@/components/records/record-link';
 import type { CorrectionEligibility } from '@roller-bay/shared/corrections';
 import { shortId } from '@/lib/format';
 export function Blockers({ items }: { items: CorrectionEligibility[] }) {
@@ -10,9 +11,9 @@ export function Blockers({ items }: { items: CorrectionEligibility[] }) {
           <p className="notice notice-warning" key={`${item.stockItemId}:${i}`}>
             {/* One span, so the notice's flex gap does not split the sentence. */}
             <span>
-              <Link href={`/stock-items/${item.stockItemId}`}>
+              <RecordLink href={`/stock-items/${item.stockItemId}`}>
                 {shortId(item.stockItemId)}
-              </Link>
+              </RecordLink>
               : {blocker.message}
               {blocker.allocationIds.map((id) => (
                 <Fragment key={id}>
@@ -25,7 +26,9 @@ export function Blockers({ items }: { items: CorrectionEligibility[] }) {
               {blocker.stockItemIds.map((id) => (
                 <Fragment key={id}>
                   {' '}
-                  <Link href={`/stock-items/${id}`}>Stock {shortId(id)}</Link>
+                  <RecordLink href={`/stock-items/${id}`}>
+                    Stock {shortId(id)}
+                  </RecordLink>
                 </Fragment>
               ))}
             </span>

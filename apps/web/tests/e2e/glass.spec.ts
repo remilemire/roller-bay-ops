@@ -20,9 +20,7 @@ for (const palette of ['slate', 'sage', 'ocean', 'sand', 'plum']) {
       await expect(
         page.getByText('Orders to allocate', { exact: true }),
       ).toBeVisible();
-      await expect(
-        page.locator('.stat-value').filter({ hasText: '…' }),
-      ).toHaveCount(0);
+      await expect(page.locator('.stat-value .skeleton-bar')).toHaveCount(0);
       await expect(page.locator('html')).toHaveAttribute(
         'data-color-theme',
         palette,

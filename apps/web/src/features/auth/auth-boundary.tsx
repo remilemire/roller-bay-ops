@@ -1,9 +1,10 @@
 'use client';
+import { WorkspaceLoading } from '@/components/layout/workspace-loading';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { ApiError, SESSION_EXPIRED_EVENT } from '@/lib/api';
-import { ErrorNotice, Loading } from '@/components/ui/feedback';
+import { ErrorNotice } from '@/components/ui/feedback';
 import { useHydrated } from '@/lib/use-hydrated';
 import { clearPrivateData, sessionKey, sessionQuery } from './auth.queries';
 export function SessionEvents() {
@@ -38,7 +39,7 @@ export function AuthBoundary({ children }: { children: ReactNode }) {
   // SessionEvents may fill the cache before this Suspense subtree hydrates.
   // Match the server's loading screen until hydration has finished.
   if (!hydrated || session.isPending || session.data === null)
-    return <Loading />;
+    return <WorkspaceLoading />;
   // Keep mounted forms through transient refetch failures when a session is
   // already known; explicit loss of access still closes the workspace.
   if (

@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import { RecordLink } from '@/components/records/record-link';
 import { useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 import {
@@ -11,9 +11,9 @@ import type { MeasurementUnits } from '@roller-bay/shared/users';
 import { RecordValues } from '@/components/records/record-values';
 import { shortId } from '@/lib/format';
 const stockLink = (id: string) => (
-  <Link className="text-link" href={`/stock-items/${id}`}>
+  <RecordLink className="text-link" href={`/stock-items/${id}`}>
     {shortId(id)}
-  </Link>
+  </RecordLink>
 );
 export function CorrectionReview({
   value,

@@ -1,4 +1,5 @@
 'use client';
+import { CuttingAccess, CuttingWorkspaceLayout } from './worksheet-layout';
 import { RequestRecut } from './recut-actions';
 import Link from 'next/link';
 import { useState, type ComponentType } from 'react';
@@ -10,7 +11,6 @@ import {
   type WorksheetSubmit,
 } from '@roller-bay/shared/production';
 import { api, ApiError } from '@/lib/api';
-import { useCurrentUser } from '@/features/auth';
 import { useMeasurementUnits } from '@/features/users';
 import {
   completionRecovery,
@@ -19,7 +19,7 @@ import {
 import { RecordValues } from '@/components/records/record-values';
 import { Button } from '@/components/ui/button';
 import { TextField } from '@/components/ui/field';
-import { PageHeading, Loading, ErrorNotice } from '@/components/ui/feedback';
+import { ErrorNotice } from '@/components/ui/feedback';
 import { CuttingInstructions } from './cutting-instructions';
 import { EmployeeSelection } from './employee-selection';
 import { Dialog } from '@/components/ui/dialog';
@@ -38,15 +38,14 @@ export function CuttingWorkspace({
   planId,
   completionEditor,
 }: { orderId: string; planId?: string } & Editor) {
-  const user = useCurrentUser();
-  if (user.role === 'production' && !user.stations.includes('cutting'))
-    return <p>This account is not assigned to cutting.</p>;
   return (
-    <CuttingOrder
-      planId={planId}
-      orderId={orderId}
-      completionEditor={completionEditor}
-    />
+    <CuttingAccess>
+      <CuttingOrder
+        planId={planId}
+        orderId={orderId}
+        completionEditor={completionEditor}
+      />
+    </CuttingAccess>
   );
 }
 function CuttingOrder({
@@ -69,7 +68,7 @@ function CuttingOrder({
       setBeginOpen(false);
     },
   });
-  if (query.isPending) return <Loading />;
+  if (query.isPending) return <CuttingWorkspaceLayout recut={!!planId} />;
   if (
     query.error &&
     (!query.data ||
@@ -82,20 +81,10 @@ function CuttingOrder({
       </div>
     );
   return (
-    <div className="stack station-workspace">
-      <PageHeading
-        title={
-          query.data
-            ? `${planId ? 'Recut' : 'Cutting'} · ${query.data.orderNumber}`
-            : planId
-              ? 'Replacement worksheet'
-              : 'Cutting sheet'
-        }
-      >
-        <Button asChild variant="outline">
-          <Link href="/stations?station=cutting">Back to cutting</Link>
-        </Button>
-      </PageHeading>
+    <CuttingWorkspaceLayout
+      recut={!!planId}
+      orderNumber={query.data?.orderNumber ?? null}
+    >
       {!query.data && (
         <section className="panel panel-body stack">
           <p>
@@ -145,7 +134,7 @@ function CuttingOrder({
           completionEditor={completionEditor}
         />
       )}
-    </div>
+    </CuttingWorkspaceLayout>
   );
 }
 function CutAttribution({ sheet }: { sheet: Worksheet }) {

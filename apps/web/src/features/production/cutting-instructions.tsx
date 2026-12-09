@@ -1,10 +1,11 @@
 'use client';
+import { CuttingPlanSummary } from './worksheet-layout';
 import type { AllocationDetail } from '@roller-bay/shared/allocations';
 import type { MeasurementUnits } from '@roller-bay/shared/users';
 import { cuttingSheetItems } from '@/features/allocations';
 import { stockLocationLabel } from '@/features/stock-items';
 import { fieldLabel } from '@/lib/measurements';
-import { dateLabel, shortId } from '@/lib/format';
+import { shortId } from '@/lib/format';
 export function CuttingInstructions({
   allocation,
   units,
@@ -25,10 +26,7 @@ export function CuttingInstructions({
           Review this plan before cutting.
         </p>
       )}
-      <p className="muted">
-        Allocation {shortId(allocation.id)} · Plan revision{' '}
-        {allocation.revision} · Created {dateLabel(allocation.createdAt)}
-      </p>
+      <CuttingPlanSummary allocation={allocation} />
       <p>
         {rules ? (
           <>

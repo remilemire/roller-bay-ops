@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import { RecordLink } from '@/components/records/record-link';
 import type {
   MeasurementField,
   MeasurementUnits,
@@ -108,7 +108,9 @@ export function RecordValues({
         </span>
       );
     if (field === 'stockItemId' || field === 'sourceStockItemId')
-      return <Link href={`/stock-items/${value}`}>{shortId(value)}</Link>;
+      return (
+        <RecordLink href={`/stock-items/${value}`}>{shortId(value)}</RecordLink>
+      );
     if (field.endsWith('Id') || field === 'id')
       return <span title={value}>{shortId(value)}</span>;
     if (field === 'shipDate') return <span>{calendarDateLabel(value)}</span>;

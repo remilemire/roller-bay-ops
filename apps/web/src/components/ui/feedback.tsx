@@ -1,7 +1,6 @@
 import {
   AlertCircle,
   ArrowRight,
-  LoaderCircle,
   TriangleAlert,
   type LucideIcon,
 } from 'lucide-react';
@@ -49,14 +48,26 @@ export function ErrorNotice({
   );
 }
 export function Loading({
-  label = 'Loading your workspace…',
+  label = 'Loading…',
+  children,
 }: {
   label?: string;
+  children?: ReactNode;
 }) {
+  if (!children)
+    return (
+      <p className="loading loading-label" role="status">
+        {label}
+      </p>
+    );
   return (
-    <div className="loading" role="status">
-      <LoaderCircle className="spin" size={24} />
-      {label}
+    <div className="loading">
+      <span className="sr-only" role="status">
+        {label}
+      </span>
+      <div aria-hidden="true" inert>
+        {children}
+      </div>
     </div>
   );
 }
@@ -93,12 +104,37 @@ export function PageHeading({
 }) {
   usePageTitle(title, registerPageTitle);
   return (
+    <PageHeadingContent
+      eyebrow={eyebrow}
+      title={title}
+      description={description}
+      identifier={titleIsIdentifier ? title : undefined}
+    >
+      {children}
+    </PageHeadingContent>
+  );
+}
+
+export function PageHeadingContent({
+  eyebrow,
+  title,
+  description,
+  identifier,
+  children,
+}: {
+  eyebrow?: string;
+  title: ReactNode;
+  description?: ReactNode;
+  identifier?: string;
+  children?: ReactNode;
+}) {
+  return (
     <div className="page-heading">
       <div>
         {eyebrow && <div className="eyebrow">{eyebrow}</div>}
         <h1
-          className={titleIsIdentifier ? 'record-identifier' : undefined}
-          title={titleIsIdentifier ? title : undefined}
+          className={identifier ? 'record-identifier' : undefined}
+          title={identifier}
         >
           {title}
         </h1>
