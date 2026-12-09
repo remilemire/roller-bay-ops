@@ -1,4 +1,11 @@
 'use client';
+import {
+  WeekLayout,
+  WeekBoard,
+  TrayLayout,
+  DayLayout,
+  useOrderWeek,
+} from './week-layout';
 import { AllocationWarning } from './allocation-warning';
 import Link from 'next/link';
 import {
@@ -25,26 +32,11 @@ import {
 import { GripVertical } from 'lucide-react';
 import { useId, useState } from 'react';
 import type { WorkOrder } from '@roller-bay/shared/work-orders';
-import { ErrorNotice, Loading, Status } from '@/components/ui/feedback';
-import { SearchForm } from '@/components/ui/search-toolbar';
-import {
-  addDays,
-  isDay,
-  mondayOf,
-  nextWeekday,
-  today,
-  workWeek,
-} from '@/lib/calendar-dates';
-import { calendarDateLabel, dayLabel, weekdayLabel } from '@/lib/format';
+import { ErrorNotice, Status } from '@/components/ui/feedback';
+import { calendarDateLabel } from '@/lib/format';
 import { useListParams } from '@/lib/use-list-params';
 import { cn } from '@/lib/utils';
-import { OrderCalendarNav } from './order-calendar-nav';
-import {
-  blindCount,
-  orderCount,
-  orderTotals,
-  totalBlinds,
-} from './order-totals';
+import { blindCount, orderCount, orderTotals } from './order-totals';
 import {
   orderList,
   orderRange,
@@ -68,13 +60,8 @@ const placeLabel = (id: unknown) =>
 export function OrderWeekView({ canManage }: { canManage: boolean }) {
   const id = useId();
   const params = useListParams();
-  // On a weekend the working week ahead is the useful one.
-  const thisWeek = mondayOf(nextWeekday(today()));
-  const monday = isDay(params.get('week'))
-    ? mondayOf(params.get('week'))
-    : thisWeek;
-  const days = workWeek(monday);
-  const friday = days[4]!;
+  const period = useOrderWeek();
+  const { monday, friday, days } = period;
   const query = useQuery(orderRange(monday, friday));
   // A search narrows the tray, which can hold a hundred orders, and marks its
   // matches on the days, which stay whole so their totals still mean the day.
@@ -172,7 +159,7 @@ export function OrderWeekView({ canManage }: { canManage: boolean }) {
     useSensor(KeyboardSensor, { coordinateGetter: keyboardCoordinates }),
   );
   // One move at a time: the next drag needs the revision this one returns.
-  const busy = move.isPending;
+  const busy = move.isPending || query.isPending;
   const finish = ({ active, over }: DragEndEvent) => {
     setDragging(null);
     const order = find(active.id);
@@ -181,25 +168,11 @@ export function OrderWeekView({ canManage }: { canManage: boolean }) {
     setMoved({ id: order.id, shipDate });
     move.mutate({ order, shipDate });
   };
-  const year = friday.slice(0, 4);
   return (
-    <>
-      <OrderCalendarNav
-        period="week"
-        label={`${dayLabel(monday)} – ${dayLabel(friday)}, ${year}`}
-        summary={query.data ? orderTotals(orders) : 'Loading…'}
-        onStep={(direction) =>
-          params.set({ week: addDays(monday, direction * 7) })
-        }
-        onToday={() => params.set({ week: '' })}
-      >
-        <SearchForm
-          search={search}
-          // The API caps the search at an order number's six characters.
-          onSearch={(text) => params.set({ search: text.trim().slice(0, 6) })}
-          placeholder="Find order number…"
-        />
-      </OrderCalendarNav>
+    <WeekLayout
+      period={period}
+      summary={query.data ? orderTotals(orders) : undefined}
+    >
       {search && found.data && (
         <p className="order-find" role="status">
           <span>
@@ -234,9 +207,7 @@ export function OrderWeekView({ canManage }: { canManage: boolean }) {
             ? 'Rescheduled.'
             : ''}
       </span>
-      {query.isPending ? (
-        <Loading />
-      ) : query.error ? (
+      {query.error ? (
         <ErrorNotice error={query.error} retry={() => void query.refetch()} />
       ) : (
         <DndContext
@@ -270,18 +241,23 @@ export function OrderWeekView({ canManage }: { canManage: boolean }) {
           onDragCancel={() => setDragging(null)}
           onDragEnd={finish}
         >
-          <WeekTray
-            orders={tray}
-            search={search}
-            mark={mark}
-            total={waiting.data?.total ?? 0}
-            error={waiting.error}
-            canManage={canManage}
-            busy={busy}
-          />
-          <div className="week-board">
-            {days.map((day) => (
+          <WeekBoard
+            days={days}
+            tray={
+              <WeekTray
+                pending={waiting.isPending}
+                orders={tray}
+                search={search}
+                mark={mark}
+                total={waiting.data?.total ?? 0}
+                error={waiting.error}
+                canManage={canManage}
+                busy={busy}
+              />
+            }
+            renderDay={(day) => (
               <WeekDay
+                pending={query.isPending}
                 key={day}
                 day={day}
                 orders={orders
@@ -291,8 +267,8 @@ export function OrderWeekView({ canManage }: { canManage: boolean }) {
                 canManage={canManage}
                 busy={busy}
               />
-            ))}
-          </div>
+            )}
+          />
           <DragOverlay>
             {dragging && (
               <OrderCard
@@ -308,7 +284,7 @@ export function OrderWeekView({ canManage }: { canManage: boolean }) {
           </DragOverlay>
         </DndContext>
       )}
-    </>
+    </WeekLayout>
   );
 }
 
@@ -333,6 +309,7 @@ const whereabouts = (order: WorkOrder, search: string) =>
 
 /** Allocated orders waiting for a ship date: drag one onto a day to set it. */
 function WeekTray({
+  pending,
   orders,
   search,
   mark,
@@ -344,6 +321,7 @@ function WeekTray({
   orders: WorkOrder[];
   search: string;
   mark: Mark;
+  pending: boolean;
   total: number;
   error: unknown;
   canManage: boolean;
@@ -351,17 +329,11 @@ function WeekTray({
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: TRAY });
   return (
-    <section
-      ref={setNodeRef}
-      className={cn('week-tray panel', isOver && 'is-over')}
-      aria-label="To schedule"
+    <TrayLayout
+      dropRef={setNodeRef}
+      isOver={isOver}
+      orders={pending ? undefined : orders}
     >
-      <header>
-        <strong>To schedule</strong>
-        <small>
-          {orderCount(orders.length)} · {blindCount(totalBlinds(orders))}
-        </small>
-      </header>
       {error ? (
         <ErrorNotice error={error} />
       ) : orders.length ? (
@@ -391,17 +363,19 @@ function WeekTray({
           All {total} orders to schedule
         </Link>
       )}
-    </section>
+    </TrayLayout>
   );
 }
 
 function WeekDay({
+  pending,
   day,
   orders,
   mark,
   canManage,
   busy,
 }: {
+  pending: boolean;
   day: string;
   orders: WorkOrder[];
   mark: Mark;
@@ -410,47 +384,28 @@ function WeekDay({
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: day });
   return (
-    <section
-      ref={setNodeRef}
-      className={cn('week-day panel', isOver && 'is-over')}
-      aria-label={calendarDateLabel(day)}
-      aria-current={day === today() ? 'date' : undefined}
+    <DayLayout
+      day={day}
+      dropRef={setNodeRef}
+      isOver={isOver}
+      orders={pending ? undefined : orders}
     >
-      <header>
-        <div>
-          <span className="week-day-name">{weekdayLabel(day)}</span>
-          <strong className="week-day-date">{dayLabel(day)}</strong>
-        </div>
-      </header>
-      <div className="week-day-body">
-        {orders.length > 0 && (
-          <ul>
-            {orders.map((order) => (
-              <li key={order.id}>
-                <DraggableOrder
-                  order={order}
-                  mark={mark(order)}
-                  canManage={canManage}
-                  busy={busy}
-                />
-              </li>
-            ))}
-          </ul>
-        )}
-        {!orders.length && <p className="muted">No orders</p>}
-      </div>
-      {/* The day's totals; the week's are above the board. */}
-      <footer>
-        <span>
-          <strong>{orders.length}</strong>{' '}
-          {orders.length === 1 ? 'order' : 'orders'}
-        </span>
-        <span>
-          <strong>{totalBlinds(orders)}</strong>{' '}
-          {totalBlinds(orders) === 1 ? 'blind' : 'blinds'}
-        </span>
-      </footer>
-    </section>
+      {orders.length > 0 && (
+        <ul>
+          {orders.map((order) => (
+            <li key={order.id}>
+              <DraggableOrder
+                order={order}
+                mark={mark(order)}
+                canManage={canManage}
+                busy={busy}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+      {!orders.length && <p className="muted">No orders</p>}
+    </DayLayout>
   );
 }
 

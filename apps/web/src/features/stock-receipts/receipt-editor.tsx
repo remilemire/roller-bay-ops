@@ -1,4 +1,8 @@
 'use client';
+import {
+  ReceiptEditorLayout,
+  ReceiptLineLayout,
+} from './receipt-editor-layout';
 import { ApiError } from '@/lib/api';
 import { useState } from 'react';
 import { useForm, useFieldArray, useWatch } from 'react-hook-form';
@@ -11,18 +15,16 @@ import {
   stockReceiptDraftDataSchema,
   createStockReceiptSchema,
 } from '@roller-bay/shared/stock-receipts';
-import { Plus, Save, Trash2, Check } from 'lucide-react';
+import { Save, Check } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { TextField } from '@/components/ui/field';
-import { MeasurementField } from '@/components/ui/measurement-field';
 import { Lookup } from '@/components/ui/lookup';
-import { ErrorNotice, PageHeading } from '@/components/ui/feedback';
+import { ErrorNotice } from '@/components/ui/feedback';
 import { catalogKey, lookupColors } from '@/features/fabric-catalog';
 import { locationsKey, lookupLocations } from '@/features/locations';
 import { useCurrentUser } from '@/features/auth';
 import { useMeasurementUnits } from '@/features/users';
-import { fieldSuffix } from '@/lib/measurements';
 import {
   pendingPayload,
   requestKey,
@@ -112,12 +114,13 @@ export function ReceiptEditor({
     onError: (error) => {
       showIssues(error);
       if (
+        ownsPending &&
         error instanceof ApiError &&
         error.status >= 400 &&
         error.status < 500 &&
-        error.status !== 409
+        ![408, 409].includes(error.status)
       )
-        if (ownsPending) finishRequest(scope);
+        finishRequest(scope);
     },
     onSuccess: async (draft) => {
       if (ownsPending) finishRequest(scope);
@@ -208,77 +211,48 @@ export function ReceiptEditor({
   }
   return (
     <>
-      <PageHeading
-        eyebrow={
-          saved
-            ? `SHARED DRAFT · REVISION ${saved.revision}`
-            : 'INCOMING FABRIC'
+      <ReceiptEditorLayout
+        revision={saved?.revision}
+        onSubmit={form.handleSubmit((value) => save.mutate(value))}
+        busy={busy}
+        onAddLine={() => lines.append(emptyReceiptLine())}
+        purchaseOrder={
+          <TextField
+            label="Purchase-order number"
+            value={values.purchaseOrderNumber}
+            onChange={(v) => {
+              form.setValue('purchaseOrderNumber', v.replace(/\D/g, ''), {
+                shouldDirty: true,
+              });
+              form.clearErrors('purchaseOrderNumber');
+            }}
+            onBlur={() => setNumberLeft(true)}
+            maxLength={5}
+            inputMode="numeric"
+            hint="5 digits"
+            error={errors.purchaseOrderNumber?.message ?? numberWarning}
+          />
         }
-        title={saved ? 'Receipt draft' : 'New stock receipt'}
-        description="Save as you go. Stock is created only when you submit the receipt."
-      />
-      <form onSubmit={form.handleSubmit((value) => save.mutate(value))}>
-        <fieldset className="stack form-fieldset" disabled={busy}>
-          <section className="panel">
-            <div className="panel-body">
-              <TextField
-                label="Purchase-order number"
-                value={values.purchaseOrderNumber}
-                onChange={(v) => {
-                  form.setValue('purchaseOrderNumber', v.replace(/\D/g, ''), {
-                    shouldDirty: true,
-                  });
-                  form.clearErrors('purchaseOrderNumber');
-                }}
-                onBlur={() => setNumberLeft(true)}
-                maxLength={5}
-                inputMode="numeric"
-                hint="5 digits"
-                error={errors.purchaseOrderNumber?.message ?? numberWarning}
-              />
-            </div>
-          </section>
-          <section className="panel">
-            <div className="panel-heading">
-              <div>
-                <h2>Received fabric</h2>
-                <p>
-                  One line per color, size, and destination. Quantity creates
-                  individual rolls.
-                </p>
-              </div>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => lines.append(emptyReceiptLine())}
-              >
-                <Plus size={16} />
-                Add line
-              </Button>
-            </div>
-            <div className="panel-body">
-              {lines.fields.length === 0 && (
-                <p className="muted">
-                  Add a line when you have the delivery details.
-                </p>
-              )}
-              {lines.fields.map((row, index) => {
-                // Field-array changes can render before the watched values catch up.
-                const value = form.getValues(`items.${index}`) ?? row;
-                return (
-                  <div className="form-row" key={row.id}>
-                    <div className="form-row-header">
-                      <strong>Roll group {index + 1}</strong>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        aria-label={`Remove receipt line ${index + 1}`}
-                        onClick={() => lines.remove(index)}
-                      >
-                        <Trash2 size={16} />
-                      </Button>
-                    </div>
+        lines={
+          <>
+            {lines.fields.length === 0 && (
+              <p className="muted">
+                Add a line when you have the delivery details.
+              </p>
+            )}
+            {lines.fields.map((row, index) => {
+              // Field-array changes can render before the watched values catch up.
+              const value = form.getValues(`items.${index}`) ?? row;
+              return (
+                <ReceiptLineLayout
+                  key={row.id}
+                  index={index}
+                  units={units}
+                  value={value}
+                  errors={errors.items?.[index]}
+                  onChange={(name, v) => field(index, name, v)}
+                  onRemove={() => lines.remove(index)}
+                  color={
                     <Lookup
                       label="Color"
                       value={value.fabricColorId}
@@ -287,88 +261,68 @@ export function ReceiptEditor({
                       queryKey={[...catalogKey, 'colors']}
                       load={lookupColors}
                     />
-                    <MeasurementField
-                      label={`Width (${fieldSuffix(units, 'rollWidth')})`}
-                      unit={fieldSuffix(units, 'rollWidth')}
-                      value={value.width}
-                      onChange={(v) => field(index, 'width', v)}
-                      error={errors.items?.[index]?.width?.message}
+                  }
+                  destination={
+                    <Lookup
+                      label="Destination"
+                      value={value.locationId}
+                      onChange={(v) => field(index, 'locationId', v)}
+                      error={errors.items?.[index]?.locationId?.message}
+                      queryKey={locationsKey}
+                      load={lookupLocations}
                     />
-                    <MeasurementField
-                      label={`Length per roll (${fieldSuffix(units, 'rollLength')})`}
-                      unit={fieldSuffix(units, 'rollLength')}
-                      value={value.length}
-                      onChange={(v) => field(index, 'length', v)}
-                      error={errors.items?.[index]?.length?.message}
-                    />
-                    <TextField
-                      label="Quantity"
-                      type="number"
-                      value={value.quantity}
-                      onChange={(v) => field(index, 'quantity', v)}
-                      error={errors.items?.[index]?.quantity?.message}
-                    />
-                    <div className="span-full">
-                      <Lookup
-                        label="Destination"
-                        value={value.locationId}
-                        onChange={(v) => field(index, 'locationId', v)}
-                        error={errors.items?.[index]?.locationId?.message}
-                        queryKey={locationsKey}
-                        load={lookupLocations}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-          {(save.error || validationError || submit.error) && (
-            <ErrorNotice
-              error={save.error ?? validationError ?? submit.error}
-              inline={(issue) => fieldName(issue) !== null}
-            />
-          )}
-          {save.error && recovery.success && (
+                  }
+                />
+              );
+            })}
+          </>
+        }
+      >
+        {(save.error || validationError || submit.error) && (
+          <ErrorNotice
+            error={save.error ?? validationError ?? submit.error}
+            inline={(issue) => fieldName(issue) !== null}
+          />
+        )}
+        {save.error && recovery.success && (
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              form.reset(receiptToForm(recovery.data, units));
+              save.reset();
+            }}
+          >
+            Restore earlier request
+          </Button>
+        )}
+        <div className="form-actions">
+          <span className="draft-state">
+            {isDirty
+              ? 'Unsaved changes'
+              : saved
+                ? 'All changes saved'
+                : 'Not saved yet'}
+          </span>
+          {saved && (
             <Button
               type="button"
-              variant="outline"
-              onClick={() => {
-                form.reset(receiptToForm(recovery.data, units));
-                save.reset();
-              }}
+              variant="ghost"
+              onClick={() => setConfirmation('delete')}
             >
-              Restore earlier request
+              Discard draft
             </Button>
           )}
-          <div className="form-actions">
-            <span className="draft-state">
-              {isDirty
-                ? 'Unsaved changes'
-                : saved
-                  ? 'All changes saved'
-                  : 'Not saved yet'}
-            </span>
-            {saved && (
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() => setConfirmation('delete')}
-              >
-                Discard draft
-              </Button>
-            )}
-            <Button type="submit" variant="outline">
-              <Save size={16} />
-              {save.isPending ? 'Saving…' : 'Save draft'}
-            </Button>
-            <Button type="button" onClick={confirmSubmit}>
-              <Check size={16} />
-              Submit receipt
-            </Button>
-          </div>
-        </fieldset>
-      </form>
+          <Button type="submit" variant="outline">
+            <Save size={16} />
+            {save.isPending ? 'Saving…' : 'Save draft'}
+          </Button>
+          <Button type="button" onClick={confirmSubmit}>
+            <Check size={16} />
+            Submit receipt
+          </Button>
+        </div>
+      </ReceiptEditorLayout>
       {saved && conflict && (
         <div className="notice notice-warning">
           <div>

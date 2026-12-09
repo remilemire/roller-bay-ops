@@ -1,24 +1,14 @@
 'use client';
-import { AllocationWarning } from './allocation-warning';
+import { OrderDetailLayout } from './order-detail-layout';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Fragment, useState, type ReactNode } from 'react';
-import {
-  orderQuantitySchema,
-  type WorkOrder,
-} from '@roller-bay/shared/work-orders';
+import { useState, type ReactNode } from 'react';
+import { type WorkOrder } from '@roller-bay/shared/work-orders';
 import { useCanManage } from '@/features/auth';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
-import {
-  ErrorNotice,
-  Loading,
-  PageHeading,
-  Status,
-} from '@/components/ui/feedback';
-import { calendarDateLabel, dateLabel } from '@/lib/format';
-import { OrderField } from './order-field';
+import { ErrorNotice, Status } from '@/components/ui/feedback';
 import { OrderReschedule, scheduleLabel } from './order-reschedule';
 import { deleteOrder, orderDetail, workOrdersKey } from './work-orders.api';
 
@@ -33,7 +23,7 @@ export function OrderDetailScreen({
   ...sections
 }: { id: string } & OrderSections) {
   const query = useQuery(orderDetail(id));
-  if (query.isPending) return <Loading />;
+  if (query.isPending) return <OrderDetailLayout />;
   if (!query.data)
     return (
       <ErrorNotice error={query.error} retry={() => void query.refetch()} />
@@ -69,147 +59,58 @@ function OrderRecord({
       });
     },
   });
-  const milestone = (value: string | null) => (value ? dateLabel(value) : '—');
   const editable = canManage && !order.cancelledAt;
   return (
-    <div className="stack">
-      <PageHeading
-        eyebrow="PRODUCTION ORDER"
-        title={order.orderNumber}
-        description={
-          order.shipDate
-            ? `Ships ${calendarDateLabel(order.shipDate)}`
-            : 'No ship date'
-        }
-      >
-        <Status value={order.status} />
-        {canManage && !order.cancelledAt && (
-          <>
-            {!order.allocatedAt &&
-              !order.shipDate &&
-              !order.cutAt &&
-              !order.assembledAt &&
-              !order.checkedAt &&
-              !order.shippedAt && (
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    remove.reset();
-                    setDeleting(true);
-                  }}
-                >
-                  Delete
+    <OrderDetailLayout
+      order={order}
+      editable={editable}
+      actions={
+        <>
+          <Status value={order.status} />
+          {canManage && !order.cancelledAt && (
+            <>
+              {!order.allocatedAt &&
+                !order.shipDate &&
+                !order.cutAt &&
+                !order.assembledAt &&
+                !order.checkedAt &&
+                !order.shippedAt && (
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      remove.reset();
+                      setDeleting(true);
+                    }}
+                  >
+                    Delete
+                  </Button>
+                )}
+              {!order.shippedAt && (
+                <Button variant="outline" onClick={() => setCancelling(true)}>
+                  Cancel work order
                 </Button>
               )}
-            {!order.shippedAt && (
-              <Button variant="outline" onClick={() => setCancelling(true)}>
-                Cancel work order
-              </Button>
-            )}
-            {/* An order without fabric is scheduled as a back order. */}
-            {!order.shippedAt && (
-              <Button
-                variant={order.allocatedAt ? 'default' : 'outline'}
-                onClick={() => setRescheduling(true)}
-              >
-                {scheduleLabel(order)}
-              </Button>
-            )}
-          </>
-        )}
-        {!order.allocatedAt && !order.cancelledAt && !order.shippedAt && (
-          <Button asChild>
-            <Link href={`/allocations/new?workOrder=${order.id}`}>
-              Allocate
-            </Link>
-          </Button>
-        )}
-      </PageHeading>
-      <AllocationWarning order={order} />
-      <section className="panel">
-        <div className="panel-body stack">
-          <div className="details-grid">
-            {/* An order's own fields are edited where they are shown. */}
-            <OrderField
-              order={order}
-              field="quantity"
-              label="Blinds"
-              display={String(order.quantity)}
-              // Its allocation's blinds were checked against the count.
-              editable={editable && !order.allocatedAt}
-              note={
-                editable && order.allocatedAt
-                  ? "Can't be changed while the order has an allocation."
-                  : undefined
-              }
-              inputMode="numeric"
-              maxLength={5}
-              sanitize={(text) => text.replace(/\D/g, '')}
-              validate={(text) =>
-                orderQuantitySchema.safeParse(Number(text)).success
-                  ? undefined
-                  : 'Enter a whole number from 1 to 10,000.'
-              }
-              body={(text) => ({ quantity: Number(text) })}
-            />
-            {[
-              ['Created', milestone(order.createdAt)],
-              ['Allocated', milestone(order.allocatedAt)],
-              ['Scheduled', milestone(order.scheduledAt)],
-              ['Cut', milestone(order.cutAt)],
-              ['Assembled', milestone(order.assembledAt)],
-              ['Checked', milestone(order.checkedAt)],
-              ['Shipped', milestone(order.shippedAt)],
-            ].map(([label, value]) => (
-              <div key={label}>
-                <div className="detail-label">{label}</div>
-                <div className="detail-value">{value}</div>
-              </div>
-            ))}
-            {order.backOrder && (
-              <div>
-                <div className="detail-label">Back-order POs</div>
-                <div className="detail-value">
-                  {order.backOrder.purchaseOrderNumbers.map((number, index) => (
-                    <Fragment key={number}>
-                      {index > 0 && ', '}
-                      <span className="record-identifier" title={number}>
-                        {number}
-                      </span>{' '}
-                      (
-                      {order.backOrder?.awaitingPurchaseOrderNumbers.includes(
-                        number,
-                      )
-                        ? 'awaited'
-                        : 'received'}
-                      )
-                    </Fragment>
-                  ))}
-                </div>
-              </div>
-            )}
-            <OrderField
-              order={order}
-              field="note"
-              label="Note"
-              display={order.note ?? '—'}
-              editable={editable}
-              maxLength={1000}
-              body={(note) => ({ note })}
-            />
-          </div>
-          {order.allocatedAt && (
-            <p>
-              <Link
-                className="text-link"
-                href={`/allocations?state=all&search=${order.orderNumber}`}
-              >
-                View allocation
-              </Link>
-            </p>
+              {/* An order without fabric is scheduled as a back order. */}
+              {!order.shippedAt && (
+                <Button
+                  variant={order.allocatedAt ? 'default' : 'outline'}
+                  onClick={() => setRescheduling(true)}
+                >
+                  {scheduleLabel(order)}
+                </Button>
+              )}
+            </>
           )}
-        </div>
-      </section>
+          {!order.allocatedAt && !order.cancelledAt && !order.shippedAt && (
+            <Button asChild>
+              <Link href={`/allocations/new?workOrder=${order.id}`}>
+                Allocate
+              </Link>
+            </Button>
+          )}
+        </>
+      }
+    >
       {(order.allocatedAt ||
         order.cutAt ||
         order.assembledAt ||
@@ -249,6 +150,6 @@ function OrderRecord({
           </Button>
         </div>
       </Dialog>
-    </div>
+    </OrderDetailLayout>
   );
 }

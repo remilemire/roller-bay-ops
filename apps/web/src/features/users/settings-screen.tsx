@@ -6,12 +6,12 @@ import { PageHeading, Status } from '@/components/ui/feedback';
 import { ColorThemePicker } from './color-theme-picker';
 import { MeasurementUnitsPanel } from './measurement-units-panel';
 import { FACILITY_TIME_ZONE } from '@/lib/facility-time';
-export function SettingsScreen() {
+export function SettingsScreen({ pending = false }: { pending?: boolean }) {
   const user = useCurrentUser();
   return (
     <>
       <PageHeading title="Settings" />
-      <div className="stack">
+      <div className="stack" inert={pending} aria-busy={pending}>
         <section className="panel">
           <div className="panel-heading">
             <h2>Account</h2>

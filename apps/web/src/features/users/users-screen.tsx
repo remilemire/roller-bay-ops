@@ -1,4 +1,5 @@
 'use client';
+import { UsersPageLayout, UsersAccess } from './users-layout';
 import { useState } from 'react';
 import {
   keepPreviousData,
@@ -18,15 +19,12 @@ import { Select } from '@/components/ui/input';
 import {
   Empty,
   ErrorNotice,
-  Loading,
-  PageHeading,
   Pagination,
   Status,
 } from '@/components/ui/feedback';
-import { SearchToolbar } from '@/components/ui/search-toolbar';
 import { dateLabel } from '@/lib/format';
 import { useListParams } from '@/lib/use-list-params';
-import { useCanManage, useCurrentUser, sessionKey } from '@/features/auth';
+import { useCurrentUser, sessionKey } from '@/features/auth';
 import {
   listUsers,
   setUserActivation,
@@ -88,19 +86,11 @@ const editableRole = (user: User): AssignableRole => {
   return user.role;
 };
 export function UsersScreen() {
-  const canManage = useCanManage();
-  if (!canManage)
-    return (
-      <>
-        <PageHeading title="Users" />
-        <section className="panel">
-          <Empty title="Admins only">
-            Ask an admin or the owner to manage user access.
-          </Empty>
-        </section>
-      </>
-    );
-  return <UserDirectory />;
+  return (
+    <UsersAccess>
+      <UserDirectory />
+    </UsersAccess>
+  );
 }
 function UserDirectory() {
   const params = useListParams();
@@ -137,111 +127,94 @@ function UserDirectory() {
   const copy = action && confirmation(action);
   return (
     <>
-      <PageHeading title="Users" />
-      <SearchToolbar
-        search={params.search}
-        onSearch={(search) => params.set({ search })}
-        placeholder="Search by name or email…"
-      />
-      <section className="panel" aria-label="User directory">
-        {query.isPending ? (
-          <Loading />
-        ) : query.error ? (
-          <ErrorNotice error={query.error} retry={() => void query.refetch()} />
-        ) : !query.data.items.length ? (
-          <Empty title="No matching users">
-            People appear here after their first Microsoft sign-in.
-          </Empty>
-        ) : (
-          <div className="data-table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Name</th>
-                  <th>Role</th>
-                  <th>Access</th>
-                  <th>Joined</th>
-                  <th className="table-actions">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {query.data.items.map((row) => (
-                  <tr key={row.id}>
-                    <td className="table-cell-wrap">
-                      <strong>{row.name}</strong>
-                      <small>{row.email}</small>
-                    </td>
-                    <td>
-                      <Status value={row.role} />
-                    </td>
-                    <td>
-                      <Status value={row.isActive ? 'active' : 'inactive'} />
-                    </td>
-                    <td>{dateLabel(row.createdAt)}</td>
-                    <td className="table-actions">
-                      {/* The owner changes only through a transfer, and
+      <UsersPageLayout
+        pending={query.isPending}
+        notice={
+          query.error ? (
+            <ErrorNotice
+              error={query.error}
+              retry={() => void query.refetch()}
+            />
+          ) : !query.isPending && !query.data.items.length ? (
+            <Empty title="No matching users">
+              People appear here after their first Microsoft sign-in.
+            </Empty>
+          ) : null
+        }
+        footer={
+          query.data && (
+            <Pagination
+              page={params.page}
+              total={query.data.total}
+              onPage={(page) => params.set({ page })}
+            />
+          )
+        }
+      >
+        {query.data?.items.map((row) => (
+          <tr key={row.id}>
+            <td className="table-cell-wrap">
+              <strong>{row.name}</strong>
+              <small>{row.email}</small>
+            </td>
+            <td>
+              <Status value={row.role} />
+            </td>
+            <td>
+              <Status value={row.isActive ? 'active' : 'inactive'} />
+            </td>
+            <td>{dateLabel(row.createdAt)}</td>
+            <td className="table-actions">
+              {/* The owner changes only through a transfer, and
                           self-service changes could lock the actor out. */}
-                      {row.id === current.id ? (
-                        <span className="muted">You</span>
-                      ) : row.role === 'owner' ? null : (
-                        <div className="inline-actions">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() =>
-                              open({
-                                kind: 'role',
-                                target: row,
-                                role: editableRole(row),
-                                stations: row.stations ?? [],
-                              })
-                            }
-                          >
-                            Change role
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() =>
-                              open({
-                                kind: 'activation',
-                                target: row,
-                                isActive: !row.isActive,
-                              })
-                            }
-                          >
-                            {row.isActive ? 'Deactivate' : 'Reactivate'}
-                          </Button>
-                          {current.role === 'owner' &&
-                            row.isActive &&
-                            ['staff', 'admin'].includes(row.role) && (
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() =>
-                                  open({ kind: 'transfer', target: row })
-                                }
-                              >
-                                Transfer ownership
-                              </Button>
-                            )}
-                        </div>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        {query.data && (
-          <Pagination
-            page={params.page}
-            total={query.data.total}
-            onPage={(page) => params.set({ page })}
-          />
-        )}
-      </section>
+              {row.id === current.id ? (
+                <span className="muted">You</span>
+              ) : row.role === 'owner' ? null : (
+                <div className="inline-actions">
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() =>
+                      open({
+                        kind: 'role',
+                        target: row,
+                        role: editableRole(row),
+                        stations: row.stations ?? [],
+                      })
+                    }
+                  >
+                    Change role
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() =>
+                      open({
+                        kind: 'activation',
+                        target: row,
+                        isActive: !row.isActive,
+                      })
+                    }
+                  >
+                    {row.isActive ? 'Deactivate' : 'Reactivate'}
+                  </Button>
+                  {current.role === 'owner' &&
+                    row.isActive &&
+                    ['staff', 'admin'].includes(row.role) && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => open({ kind: 'transfer', target: row })}
+                      >
+                        Transfer ownership
+                      </Button>
+                    )}
+                </div>
+              )}
+            </td>
+          </tr>
+        ))}
+      </UsersPageLayout>
       <Dialog
         open={!!action}
         onOpenChange={(next) => {

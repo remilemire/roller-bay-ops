@@ -86,7 +86,7 @@ The API uses BullMQ with the existing Redis service. Each admitted job retains i
 | DELETE | `/api/allocations/planning-jobs/:id` | Cancel queued or running work. Other users cannot inspect or cancel the job.                                                   |
 | POST   | `/api/allocations/optimize`          | Compatibility endpoint. Waits for the same queue and cancels on client disconnect.                                             |
 
-Generate plan polls the job. **Use available plan** accepts the validated result while refinement is running. **Cancel** leaves the form's cuts alone. **Resume previous cutting search** reattaches from the same tab and restores the submitted blinds. The preview reserves no stock.
+Generate plan polls the job for up to five minutes at a time. If the worker is still searching, the editor releases its controls and keeps the job key so the operator can resume. If refinement has already delivered a validated plan, the editor uses that result. **Use available plan** accepts the validated result while refinement is running. **Cancel** leaves the form's cuts alone. **Resume previous cutting search** reattaches from the same tab and restores the submitted blinds. The preview reserves no stock.
 
 ### API settings
 

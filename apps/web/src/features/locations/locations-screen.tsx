@@ -1,4 +1,6 @@
 'use client';
+import { LocationsLayout, singular, treeIcons } from './locations-layout';
+import { TreeLoading } from '@/components/ui/tree-loading';
 import { useId, useState } from 'react';
 import {
   DndContext,
@@ -34,24 +36,15 @@ import {
   Plus,
   Pencil,
   Trash2,
-  MapPin,
   ChevronDown,
   ChevronRight,
-  Layers,
-  Folder,
   GripVertical,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { TextField } from '@/components/ui/field';
 import { Lookup } from '@/components/ui/lookup';
-import {
-  Empty,
-  ErrorNotice,
-  Loading,
-  PageHeading,
-} from '@/components/ui/feedback';
-import { SearchToolbar } from '@/components/ui/search-toolbar';
+import { Empty, ErrorNotice } from '@/components/ui/feedback';
 import { useListParams } from '@/lib/use-list-params';
 import { useCanManage } from '@/features/auth';
 import {
@@ -73,7 +66,6 @@ type EditingLocation = {
   row?: LocationRow;
   parent?: LocationRow;
 };
-const singular = { zones: 'zone', sections: 'section', levels: 'level' };
 export function LocationsScreen() {
   const params = useListParams();
   const canManage = useCanManage();
@@ -111,23 +103,11 @@ export function LocationsScreen() {
   };
   return (
     <>
-      <PageHeading title="Locations">
-        {canManage && (
-          <Button onClick={() => setEditing({ kind: 'zones' })}>
-            <Plus size={17} />
-            Add zone
-          </Button>
-        )}
-      </PageHeading>
-      <SearchToolbar
-        search={params.search}
-        onSearch={(search) => params.set({ search })}
-        placeholder="Search zone, section or level…"
-      />
-      <section className="panel" aria-label="Location hierarchy">
-        {query.isPending ? (
-          <Loading />
-        ) : query.error ? (
+      <LocationsLayout
+        pending={query.isPending}
+        onAdd={() => setEditing({ kind: 'zones' })}
+      >
+        {query.isPending ? null : query.error ? (
           <ErrorNotice error={query.error} retry={() => void query.refetch()} />
         ) : !query.data.pages[0]!.total ? (
           <Empty title={params.search ? 'No matches' : 'No zones yet'}>
@@ -153,7 +133,7 @@ export function LocationsScreen() {
             {query.isFetchingNextPage ? 'Loading…' : 'Load more zones'}
           </Button>
         )}
-      </section>
+      </LocationsLayout>
       {editing && (
         <LocationEditor {...editing} close={() => setEditing(null)} />
       )}
@@ -358,8 +338,7 @@ function LocationNode({
   });
   const childKind =
     kind === 'zones' ? 'sections' : kind === 'sections' ? 'levels' : null;
-  const Icon =
-    kind === 'zones' ? MapPin : kind === 'sections' ? Folder : Layers;
+  const Icon = treeIcons[kind];
   const address = [row.parent, row.name].filter(Boolean).join(' / ');
   return (
     <li
@@ -475,7 +454,11 @@ function LocationChildren({
   return (
     <>
       {query.isPending ? (
-        <Loading />
+        <TreeLoading
+          icon={treeIcons[kind]}
+          kind={singular[kind]}
+          expandable={kind !== 'levels'}
+        />
       ) : (
         <>
           {query.error && (

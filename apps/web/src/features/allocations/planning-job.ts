@@ -27,6 +27,9 @@ export async function generatePlan(
   }
   const id = requestKey(scope, body);
   const path = `/allocations/planning-jobs/${id}`;
+  // Limit how long the editor waits even if the queue keeps answering "searching".
+  // The server owns the job; the saved key lets the operator reattach later.
+  const pollUntil = Date.now() + 5 * 60_000;
   let ready: AllocationOptimization | null = null;
   try {
     // Complete admission even if the user clicks Cancel during the PUT.
@@ -56,6 +59,11 @@ export async function generatePlan(
         ready = state.result;
         onReady(ready);
       }
+      if (Date.now() >= pollUntil)
+        throw new ApiError(
+          408,
+          'The cutting search is taking longer than expected. Resume it to check for a result.',
+        );
       await pause(signal);
       state = await api(path, allocationPlanningJobSchema, { signal });
     }

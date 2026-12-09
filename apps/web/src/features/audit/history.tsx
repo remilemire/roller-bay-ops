@@ -1,4 +1,5 @@
 'use client';
+import { SkeletonText } from '@/components/ui/skeleton-text';
 import Link from 'next/link';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -26,7 +27,14 @@ export function History({ type, id }: { type: AuditRecordType; id: string }) {
       </div>
       <div className="panel-body">
         {query.isPending ? (
-          <Loading />
+          <Loading label="Loading history…">
+            <details>
+              <summary>
+                <SkeletonText width="16ch" /> — <SkeletonText /> ·{' '}
+                <SkeletonText width="14ch" />
+              </summary>
+            </details>
+          </Loading>
         ) : query.error ? (
           <ErrorNotice error={query.error} retry={() => void query.refetch()} />
         ) : (

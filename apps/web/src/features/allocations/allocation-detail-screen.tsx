@@ -1,4 +1,5 @@
 'use client';
+import { AllocationRecordLayout } from './allocation-record-layout';
 import { useCanManage } from '@/features/auth';
 import { CompletionCorrectionEditor } from './completion-correction-editor';
 import Link from 'next/link';
@@ -13,12 +14,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Pencil, Check, Printer } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
-import {
-  ErrorNotice,
-  Loading,
-  PageHeading,
-  Status,
-} from '@/components/ui/feedback';
+import { ErrorNotice } from '@/components/ui/feedback';
 import { dateLabel, shortId } from '@/lib/format';
 import { InfoTip } from '@/components/ui/info-tip';
 import { fieldLabel, measurementHelp } from '@/lib/measurements';
@@ -49,7 +45,7 @@ export function AllocationDetailScreen({
   recordResults?: boolean;
 } & AllocationSections) {
   const query = useQuery(allocationDetail(id));
-  if (query.isPending) return <Loading />;
+  if (query.isPending) return <AllocationRecordLayout />;
   if (!query.data)
     return (
       <ErrorNotice error={query.error} retry={() => void query.refetch()} />
@@ -138,86 +134,85 @@ function AllocationRecord({
         }}
       />
     );
-  if (allocation.state === 'draft') return <Loading />;
+  if (allocation.state === 'draft') return <AllocationRecordLayout />;
   return (
     <>
-      <PageHeading
-        eyebrow={`${allocation.isRecut ? 'RECUT' : 'ALLOCATION'} · ${shortId(id)}`}
-        title={allocation.orderNumber}
-        description={`Created ${dateLabel(allocation.createdAt)} · Revision ${allocation.revision}`}
-      >
-        {(allocation.state === 'active' ||
-          allocation.state === 'completed') && (
-          <Button asChild variant="outline">
-            <Link href={`/allocations/${id}/cutting-sheet`}>
-              <Printer size={16} />
-              Cutting sheet
-            </Link>
-          </Button>
-        )}
-        {!allocation.isRecut && allocation.state === 'active' && (
-          <Button
-            variant="outline"
-            onClick={() => {
-              setEditingRecord(allocation);
-              setMode('edit');
-            }}
-          >
-            <Pencil size={16} />
-            Edit plan
-          </Button>
-        )}
-        {!allocation.isRecut &&
-          (allocation.state === 'active' ||
-            (admin &&
-              allocation.state === 'completed' &&
-              !allocation.releasedAt)) && (
-            <Button variant="outline" onClick={() => setCancel(true)}>
-              Cancel allocation
-            </Button>
-          )}
-        {admin && allocation.state === 'completed' && (
-          <Button onClick={() => setCorrecting(true)}>
-            Correct cutting results
-          </Button>
-        )}
-        {!allocation.isRecut && allocation.state === 'active' && (
-          <Button
-            onClick={() => {
-              setEditingRecord(allocation);
-              setMode('complete');
-            }}
-          >
-            <Check size={16} />
-            Record cutting results
-          </Button>
-        )}
-      </PageHeading>
-      {allocation.correctedAt && (
-        <p className="notice">
-          Cutting results corrected {dateLabel(allocation.correctedAt)}.
-          Original results remain in history.
-        </p>
-      )}
-      {correcting && (
-        <CompletionCorrectionEditor
-          id={id}
-          close={() => setCorrecting(false)}
-        />
-      )}
-      {allocation.needsReplanning && (
-        <div className="notice notice-warning" role="alert">
-          Some reserved fabric is no longer available in the required amount.
-          Review this plan before cutting.
-        </div>
-      )}
-      <div className="stack">
-        <section className="panel">
-          <div className="panel-heading">
-            <h2>Cutting plan</h2>
-            <Status value={allocation.state} />
-          </div>
-          <div className="panel-body">
+      <AllocationRecordLayout
+        allocation={allocation}
+        actions={
+          <>
+            {(allocation.state === 'active' ||
+              allocation.state === 'completed') && (
+              <Button asChild variant="outline">
+                <Link href={`/allocations/${id}/cutting-sheet`}>
+                  <Printer size={16} />
+                  Cutting sheet
+                </Link>
+              </Button>
+            )}
+            {!allocation.isRecut && allocation.state === 'active' && (
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setEditingRecord(allocation);
+                  setMode('edit');
+                }}
+              >
+                <Pencil size={16} />
+                Edit plan
+              </Button>
+            )}
+            {!allocation.isRecut &&
+              (allocation.state === 'active' ||
+                (admin &&
+                  allocation.state === 'completed' &&
+                  !allocation.releasedAt)) && (
+                <Button variant="outline" onClick={() => setCancel(true)}>
+                  Cancel allocation
+                </Button>
+              )}
+            {admin && allocation.state === 'completed' && (
+              <Button onClick={() => setCorrecting(true)}>
+                Correct cutting results
+              </Button>
+            )}
+            {!allocation.isRecut && allocation.state === 'active' && (
+              <Button
+                onClick={() => {
+                  setEditingRecord(allocation);
+                  setMode('complete');
+                }}
+              >
+                <Check size={16} />
+                Record cutting results
+              </Button>
+            )}
+          </>
+        }
+        notices={
+          <>
+            {allocation.correctedAt && (
+              <p className="notice">
+                Cutting results corrected {dateLabel(allocation.correctedAt)}.
+                Original results remain in history.
+              </p>
+            )}
+            {correcting && (
+              <CompletionCorrectionEditor
+                id={id}
+                close={() => setCorrecting(false)}
+              />
+            )}
+            {allocation.needsReplanning && (
+              <div className="notice notice-warning" role="alert">
+                Some reserved fabric is no longer available in the required
+                amount. Review this plan before cutting.
+              </div>
+            )}
+          </>
+        }
+        cuts={
+          <>
             {allocation.plan.cuts.map((cut, index) => {
               const stock = allocation.items.find(
                 (item) => item.stockItemId === cut.stockItemId,
@@ -287,45 +282,9 @@ function AllocationRecord({
                 </div>
               );
             })}
-          </div>
-        </section>
-        <section className="panel">
-          <div className="panel-heading">
-            <h2>Required blinds</h2>
-          </div>
-          <div className="data-table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Blind</th>
-                  <th>Width</th>
-                  <th>
-                    Finished drop
-                    <InfoTip text={measurementHelp.finishedDrop} />
-                  </th>
-                  <th>
-                    Drop allowance
-                    <InfoTip text={measurementHelp.dropAllowance} />
-                  </th>
-                  <th>Quantity</th>
-                </tr>
-              </thead>
-              <tbody>
-                {allocation.requirements.map((r, i) => (
-                  <tr key={r.id}>
-                    <td>Blind {i + 1}</td>
-                    <td>{fieldLabel(units, 'blindWidth', r.widthMm)}</td>
-                    <td>{fieldLabel(units, 'finishedDrop', r.lengthMm)}</td>
-                    <td>
-                      {fieldLabel(units, 'dropAllowance', r.lengthAllowanceMm)}
-                    </td>
-                    <td>{r.quantity}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </section>
+          </>
+        }
+      >
         {allocation.settings && (
           <section className="panel">
             <div className="panel-heading">
@@ -531,7 +490,7 @@ function AllocationRecord({
             </div>
           </section>
         )}
-      </div>
+      </AllocationRecordLayout>
       {history}
       {cancel && admin && cancellation(() => setCancel(false))}
       <Dialog

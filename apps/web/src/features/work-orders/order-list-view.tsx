@@ -1,49 +1,29 @@
 'use client';
+import { OrderListLayout, useOrderListFilter } from './list-page-layout';
 import { AllocationWarning } from './allocation-warning';
 import Link from 'next/link';
-import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { CalendarDays } from 'lucide-react';
 import { useState } from 'react';
 import type { WorkOrder } from '@roller-bay/shared/work-orders';
-import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Button } from '@/components/ui/button';
 import {
   Empty,
   ErrorNotice,
-  Loading,
   Pagination,
   Status,
 } from '@/components/ui/feedback';
-import { SearchToolbar } from '@/components/ui/search-toolbar';
 import { calendarDateLabel } from '@/lib/format';
-import { useListParams } from '@/lib/use-list-params';
-import { useRememberedParam } from '@/lib/use-remembered-param';
+import { keepRowsInView, useListParams } from '@/lib/use-list-params';
 import { OrderReschedule, scheduleLabel } from './order-reschedule';
 import { orderList } from './work-orders.api';
 
 // The schedule opens on orders that still need work; `all` includes shipped.
-const tabs = [
-  { value: 'open', label: 'Open' },
-  // The two work queues: fabric to allocate, then a date to set.
-  { value: 'new', label: 'To allocate' },
-  { value: 'unscheduled', label: 'To schedule' },
-  { value: 'scheduled', label: 'Scheduled' },
-  { value: 'cut', label: 'Cut' },
-  { value: 'assembled', label: 'Assembled' },
-  { value: 'checked', label: 'Checked' },
-  { value: 'shipped', label: 'Shipped' },
-  { value: 'cancelled', label: 'Cancelled' },
-  { value: 'all', label: 'All orders' },
-] as const;
+
 export function OrderListView({ canManage }: { canManage: boolean }) {
   const params = useListParams();
   const [rescheduling, setRescheduling] = useState<WorkOrder | null>(null);
-  const { value: status } = useRememberedParam(
-    'status',
-    'roller-bay-work-orders-status',
-    tabs.map((tab) => tab.value),
-    'open',
-  );
+  const status = useOrderListFilter();
   const query = useQuery({
     ...orderList({
       search: params.search,
@@ -51,115 +31,85 @@ export function OrderListView({ canManage }: { canManage: boolean }) {
       status: status === 'all' ? '' : (status ?? ''),
     }),
     enabled: !!status,
-    // Keep the rows on screen while a search typed or a page turned loads.
-    placeholderData: keepPreviousData,
+    ...keepRowsInView(status),
   });
   return (
     <>
-      <SearchToolbar
-        search={params.search}
-        // The API caps the search at an order number's six characters.
-        onSearch={(search) => params.set({ search: search.trim().slice(0, 6) })}
-        placeholder="Search order number…"
+      <OrderListLayout
+        status={status}
+        pending={query.isPending}
+        notice={
+          query.error ? (
+            <ErrorNotice
+              error={query.error}
+              retry={() => void query.refetch()}
+            />
+          ) : !query.isPending && !query.data.items.length ? (
+            <Empty title="No orders here">
+              Use New order to enter an order and allocate its fabric.
+            </Empty>
+          ) : null
+        }
+        footer={
+          query.data && (
+            <Pagination
+              page={params.page}
+              total={query.data.total}
+              onPage={(page) => params.set({ page })}
+            />
+          )
+        }
       >
-        <SegmentedControl
-          label="Order status"
-          value={status ?? ''}
-          options={tabs}
-          onChange={(value) => params.set({ status: value })}
-        />
-      </SearchToolbar>
-      <section className="panel">
-        {query.isPending ? (
-          <Loading />
-        ) : query.error ? (
-          <ErrorNotice error={query.error} retry={() => void query.refetch()} />
-        ) : !query.data.items.length ? (
-          <Empty title="No orders here">
-            Use New order to enter an order and allocate its fabric.
-          </Empty>
-        ) : (
-          <div className="data-table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Order</th>
-                  <th>Ship date</th>
-                  <th>Blinds</th>
-                  <th>Status</th>
-                  <th>Note</th>
-                  <th className="table-actions">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {query.data.items.map((order) => (
-                  <tr key={order.id}>
-                    <td>
-                      <Link
-                        className="cell-leading"
-                        href={`/work-orders/${order.id}`}
-                      >
-                        <span className="cell-icon">
-                          <CalendarDays size={17} />
-                        </span>
-                        <strong>{order.orderNumber}</strong>
-                      </Link>
-                    </td>
-                    <td>
-                      {order.shipDate ? calendarDateLabel(order.shipDate) : '—'}
-                    </td>
-                    <td>{order.quantity}</td>
-                    <td>
-                      <Status value={order.status} />
-                      <AllocationWarning order={order} />
-                    </td>
-                    <td className="table-cell-wrap">{order.note}</td>
-                    <td className="table-actions">
-                      <div className="inline-actions">
-                        {/* Planning fabric is open to everyone; the rest of
+        {query.data?.items.map((order) => (
+          <tr key={order.id}>
+            <td>
+              <Link className="cell-leading" href={`/work-orders/${order.id}`}>
+                <span className="cell-icon">
+                  <CalendarDays size={17} />
+                </span>
+                <strong>{order.orderNumber}</strong>
+              </Link>
+            </td>
+            <td>{order.shipDate ? calendarDateLabel(order.shipDate) : '—'}</td>
+            <td>{order.quantity}</td>
+            <td>
+              <Status value={order.status} />
+              <AllocationWarning order={order} />
+            </td>
+            <td className="table-cell-wrap">{order.note}</td>
+            <td className="table-actions">
+              <div className="inline-actions">
+                {/* Planning fabric is open to everyone; the rest of
                             an order's changes are an admin's. */}
-                        {!order.allocatedAt &&
-                          !order.cancelledAt &&
-                          !order.shippedAt && (
-                            <Button asChild variant="ghost" size="sm">
-                              <Link
-                                href={`/allocations/new?workOrder=${order.id}`}
-                                aria-label={`Allocate order ${order.orderNumber}`}
-                              >
-                                Allocate
-                              </Link>
-                            </Button>
-                          )}
-                        {/* An order without fabric is scheduled as a back
+                {!order.allocatedAt &&
+                  !order.cancelledAt &&
+                  !order.shippedAt && (
+                    <Button asChild variant="ghost" size="sm">
+                      <Link
+                        href={`/allocations/new?workOrder=${order.id}`}
+                        aria-label={`Allocate order ${order.orderNumber}`}
+                      >
+                        Allocate
+                      </Link>
+                    </Button>
+                  )}
+                {/* An order without fabric is scheduled as a back
                             order. */}
-                        {canManage &&
-                          !order.cancelledAt &&
-                          !order.shippedAt && (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              aria-label={`${scheduleLabel(order)} order ${order.orderNumber}`}
-                              onClick={() => setRescheduling(order)}
-                            >
-                              {scheduleLabel(order)}
-                            </Button>
-                          )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        {query.data && (
-          <Pagination
-            page={params.page}
-            total={query.data.total}
-            onPage={(page) => params.set({ page })}
-          />
-        )}
-      </section>
+                {canManage && !order.cancelledAt && !order.shippedAt && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    aria-label={`${scheduleLabel(order)} order ${order.orderNumber}`}
+                    onClick={() => setRescheduling(order)}
+                  >
+                    {scheduleLabel(order)}
+                  </Button>
+                )}
+              </div>
+            </td>
+          </tr>
+        ))}
+      </OrderListLayout>
       {rescheduling && (
         <OrderReschedule
           order={rescheduling}

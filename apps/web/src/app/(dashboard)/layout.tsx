@@ -1,10 +1,11 @@
-import { Suspense, type ReactNode } from 'react';
-import { AuthBoundary } from '@/features/auth/auth-boundary';
 import { DashboardShell } from '@/components/layout/dashboard-shell';
-import { Loading } from '@/components/ui/feedback';
+import { WorkspaceLoading } from '@/components/layout/workspace-loading';
+import { AuthBoundary } from '@/features/auth/auth-boundary';
+import { Suspense, type ReactNode } from 'react';
+
 export default function DashboardLayout({ children }: { children: ReactNode }) {
   return (
-    <Suspense fallback={<Loading />}>
+    <Suspense fallback={<WorkspaceLoading />}>
       <AuthBoundary>
         <DashboardShell>{children}</DashboardShell>
       </AuthBoundary>

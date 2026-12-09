@@ -1,4 +1,5 @@
 'use client';
+import { WorksheetReviewLayout } from './worksheet-layout';
 import Link from 'next/link';
 import { shortId } from '@/lib/format';
 import { TextField } from '@/components/ui/field';
@@ -19,7 +20,7 @@ import { useMeasurementUnits } from '@/features/users';
 import { api } from '@/lib/api';
 import { SubmittedCuttingResults } from './submitted-cutting-results';
 import { Button } from '@/components/ui/button';
-import { PageHeading, ErrorNotice, Loading } from '@/components/ui/feedback';
+import { ErrorNotice, Loading } from '@/components/ui/feedback';
 import { CuttingInstructions } from './cutting-instructions';
 import {
   worksheetDetail,
@@ -72,7 +73,7 @@ export function WorksheetReviewScreen({
       ]);
     },
   });
-  if (query.isPending) return <Loading />;
+  if (query.isPending) return <WorksheetReviewLayout />;
   if (query.error && !query.data)
     return (
       <ErrorNotice error={query.error} retry={() => void query.refetch()} />
@@ -84,162 +85,163 @@ export function WorksheetReviewScreen({
     !sheet.skippedAt &&
     (!!sheet.submittedAt || canManage);
   return (
-    <section className="stack">
-      <PageHeading
-        title={`${sheet.isRecut ? 'Recut' : 'Cutting'} results · ${sheet.orderNumber}`}
-      />
-      {sheet.skippedAt && (
-        <p className="notice">
-          These cutting results were closed without recording measurements.
-          Stock balances were left unchanged.
-        </p>
-      )}
-      <CuttingInstructions
-        allocation={sheet.snapshot}
-        units={sheet.draft?.units ?? units}
-        checked={sheet.draft?.checkedCuts ?? []}
-      />
-      <section className="panel panel-body cutting-review-results">
-        <h3>Submitted measurements</h3>
-        {sheet.results ? (
-          <SubmittedCuttingResults
-            units={units}
-            locationLabels={sheet.locationLabels}
-            items={sheet.results.items}
-          />
-        ) : (
-          <p>The cutter has not submitted complete measurements yet.</p>
-        )}
-        {review.error && <ErrorNotice error={review.error} />}
-        {review.pending && (
-          <>
-            <p>
-              The previous reconciliation has an uncertain result. Retry its
-              saved measurements and reason before making another change.
+    <WorksheetReviewLayout
+      title={`${sheet.isRecut ? 'Recut' : 'Cutting'} results · ${sheet.orderNumber}`}
+      instructions={
+        <>
+          {sheet.skippedAt && (
+            <p className="notice">
+              These cutting results were closed without recording measurements.
+              Stock balances were left unchanged.
             </p>
-            <div className="inline-actions">
-              <Button
-                variant="outline"
-                disabled={review.isPending}
-                onClick={() => review.mutate(review.pending!)}
-              >
-                Retry original reconciliation
-              </Button>
-            </div>
-          </>
-        )}
-        <div className="review-accept">
-          <p className="review-help">
-            Accept these measurements to update stock and save any retained
-            remnants. Production milestones stay unchanged.
+          )}
+          <CuttingInstructions
+            allocation={sheet.snapshot}
+            units={sheet.draft?.units ?? units}
+            checked={sheet.draft?.checkedCuts ?? []}
+          />
+        </>
+      }
+      resolution={
+        resolving && (
+          <ResolveWorksheet
+            allocationId={sheet.allocationId}
+            revision={sheet.revision}
+            reason={reason}
+            completionEditor={completionEditor}
+            submit={(body) => review.mutateAsync(body).then(() => undefined)}
+            close={() => setEditingResolution(false)}
+          />
+        )
+      }
+    >
+      {sheet.results ? (
+        <SubmittedCuttingResults
+          units={units}
+          locationLabels={sheet.locationLabels}
+          items={sheet.results.items}
+        />
+      ) : (
+        <p>The cutter has not submitted complete measurements yet.</p>
+      )}
+      {review.error && <ErrorNotice error={review.error} />}
+      {review.pending && (
+        <>
+          <p>
+            The previous reconciliation has an uncertain result. Retry its saved
+            measurements and reason before making another change.
           </p>
           <div className="inline-actions">
             <Button
-              disabled={
-                !sheet.submittedAt ||
-                !!sheet.reviewedAt ||
-                !!sheet.abandonedAt ||
-                !!sheet.skippedAt ||
-                review.isPending ||
-                !!review.pending ||
-                resolving
-              }
-              onClick={() =>
-                review.mutate({ expectedRevision: sheet.revision })
-              }
+              variant="outline"
+              disabled={review.isPending}
+              onClick={() => review.mutate(review.pending!)}
             >
-              {sheet.reviewedAt
-                ? 'Inventory reconciled'
-                : review.isPending
-                  ? 'Reconciling…'
-                  : 'Accept and reconcile inventory'}
+              Retry original reconciliation
             </Button>
           </div>
-          {review.isSuccess && <p role="status">Inventory reconciled.</p>}
-          {sheet.reviewedAt && (
-            <ReplanningNotice allocationId={sheet.allocationId} />
-          )}
+        </>
+      )}
+      <div className="review-accept">
+        <p className="review-help">
+          Accept these measurements to update stock and save any retained
+          remnants. Production milestones stay unchanged.
+        </p>
+        <div className="inline-actions">
+          <Button
+            disabled={
+              !sheet.submittedAt ||
+              !!sheet.reviewedAt ||
+              !!sheet.abandonedAt ||
+              !!sheet.skippedAt ||
+              review.isPending ||
+              !!review.pending ||
+              resolving
+            }
+            onClick={() => review.mutate({ expectedRevision: sheet.revision })}
+          >
+            {sheet.reviewedAt
+              ? 'Inventory reconciled'
+              : review.isPending
+                ? 'Reconciling…'
+                : 'Accept and reconcile inventory'}
+          </Button>
         </div>
-        {canCorrect && (
-          <div className="review-corrections">
-            <h4>Correct these results</h4>
-            <p className="review-help">
-              {canManage
-                ? 'Return the sheet to the cutter, or replace the results with verified measurements.'
-                : 'Give the cutter a reason to correct and resubmit the worksheet.'}
-            </p>
-            <TextField
-              label="Reason for correction"
-              value={reason}
-              onChange={setReason}
-            />
-            {returnResults.error && <ErrorNotice error={returnResults.error} />}
-            {abandon.error && <ErrorNotice error={abandon.error} />}
-            <div className="inline-actions">
-              {canManage && !sheet.submittedAt && (
-                <Button
-                  variant="outline"
-                  disabled={
-                    !reason.trim() ||
-                    abandon.isPending ||
-                    !!review.pending ||
-                    review.isPending ||
-                    resolving
-                  }
-                  onClick={() => abandon.mutate()}
-                >
-                  Abandon unused sheet
-                </Button>
-              )}
+        {review.isSuccess && <p role="status">Inventory reconciled.</p>}
+        {sheet.reviewedAt && (
+          <ReplanningNotice allocationId={sheet.allocationId} />
+        )}
+      </div>
+      {canCorrect && (
+        <div className="review-corrections">
+          <h4>Correct these results</h4>
+          <p className="review-help">
+            {canManage
+              ? 'Return the sheet to the cutter, or replace the results with verified measurements.'
+              : 'Give the cutter a reason to correct and resubmit the worksheet.'}
+          </p>
+          <TextField
+            label="Reason for correction"
+            value={reason}
+            onChange={setReason}
+          />
+          {returnResults.error && <ErrorNotice error={returnResults.error} />}
+          {abandon.error && <ErrorNotice error={abandon.error} />}
+          <div className="inline-actions">
+            {canManage && !sheet.submittedAt && (
+              <Button
+                variant="outline"
+                disabled={
+                  !reason.trim() ||
+                  abandon.isPending ||
+                  !!review.pending ||
+                  review.isPending ||
+                  resolving
+                }
+                onClick={() => abandon.mutate()}
+              >
+                Abandon unused sheet
+              </Button>
+            )}
+            <Button
+              variant="outline"
+              disabled={
+                !sheet.submittedAt ||
+                !reason.trim() ||
+                returnResults.isPending ||
+                !!review.pending ||
+                review.isPending ||
+                resolving
+              }
+              onClick={() => returnResults.mutate()}
+            >
+              Return for correction
+            </Button>
+            {canManage && (
               <Button
                 variant="outline"
                 disabled={
                   !sheet.submittedAt ||
                   !reason.trim() ||
-                  returnResults.isPending ||
                   !!review.pending ||
-                  review.isPending ||
-                  resolving
+                  review.isPending
                 }
-                onClick={() => returnResults.mutate()}
+                onClick={() => setEditingResolution(true)}
               >
-                Return for correction
+                Replace with new measurements
               </Button>
-              {canManage && (
-                <Button
-                  variant="outline"
-                  disabled={
-                    !sheet.submittedAt ||
-                    !reason.trim() ||
-                    !!review.pending ||
-                    review.isPending
-                  }
-                  onClick={() => setEditingResolution(true)}
-                >
-                  Replace with new measurements
-                </Button>
-              )}
-            </div>
+            )}
           </div>
-        )}
-      </section>
-      {resolving && (
-        <ResolveWorksheet
-          allocationId={sheet.allocationId}
-          revision={sheet.revision}
-          reason={reason}
-          completionEditor={completionEditor}
-          submit={(body) => review.mutateAsync(body).then(() => undefined)}
-          close={() => setEditingResolution(false)}
-        />
+        </div>
       )}
-    </section>
+    </WorksheetReviewLayout>
   );
 }
 
 function ReplanningNotice({ allocationId }: { allocationId: string }) {
   const query = useQuery(allocationDetail(allocationId));
-  if (query.isPending) return <Loading />;
+  if (query.isPending)
+    return <Loading label="Checking affected allocations…" />;
   if (query.error)
     return (
       <ErrorNotice error={query.error} retry={() => void query.refetch()} />
@@ -285,7 +287,8 @@ function ResolveWorksheet({
 } & Editor) {
   const query = useQuery(allocationDetail(allocationId));
   const units = useMeasurementUnits();
-  if (query.isPending) return <Loading />;
+  if (query.isPending)
+    return <Loading label="Loading allocation measurements…" />;
   if (query.error && !query.data)
     return (
       <ErrorNotice error={query.error} retry={() => void query.refetch()} />

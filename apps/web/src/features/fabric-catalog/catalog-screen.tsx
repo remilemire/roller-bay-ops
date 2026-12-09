@@ -1,4 +1,6 @@
 'use client';
+import { CatalogLayout, singular, treeIcons } from './catalog-layout';
+import { TreeLoading } from '@/components/ui/tree-loading';
 import { useState } from 'react';
 import {
   infiniteQueryOptions,
@@ -10,28 +12,13 @@ import {
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import {
-  Plus,
-  Pencil,
-  Trash2,
-  Factory,
-  Layers,
-  SwatchBook,
-  ChevronDown,
-  ChevronRight,
-} from 'lucide-react';
+import { Plus, Pencil, Trash2, ChevronDown, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { TextField } from '@/components/ui/field';
 import { MeasurementField } from '@/components/ui/measurement-field';
 import { Lookup } from '@/components/ui/lookup';
-import {
-  Empty,
-  ErrorNotice,
-  Loading,
-  PageHeading,
-} from '@/components/ui/feedback';
-import { SearchToolbar } from '@/components/ui/search-toolbar';
+import { Empty, ErrorNotice } from '@/components/ui/feedback';
 import styles from '@/components/ui/tree.module.css';
 import { useListParams } from '@/lib/use-list-params';
 import { useCanManage } from '@/features/auth';
@@ -62,11 +49,6 @@ type EditingCatalog = {
   kind: CatalogKind;
   row?: CatalogRow;
   parent?: CatalogRow;
-};
-const singular = {
-  manufacturers: 'manufacturer',
-  materials: 'material',
-  colors: 'color',
 };
 const treeQuery = (kind: CatalogKind, parentId: string, search: string) =>
   infiniteQueryOptions({
@@ -107,23 +89,11 @@ export function CatalogScreen() {
   };
   return (
     <>
-      <PageHeading title="Fabric catalog">
-        {canManage && (
-          <Button onClick={() => setEditing({ kind: 'manufacturers' })}>
-            <Plus size={17} />
-            Add manufacturer
-          </Button>
-        )}
-      </PageHeading>
-      <SearchToolbar
-        search={params.search}
-        onSearch={(search) => params.set({ search })}
-        placeholder="Search manufacturer, material or color…"
-      />
-      <section className="panel" aria-label="Catalog hierarchy">
-        {query.isPending ? (
-          <Loading />
-        ) : query.error ? (
+      <CatalogLayout
+        pending={query.isPending}
+        onAdd={() => setEditing({ kind: 'manufacturers' })}
+      >
+        {query.isPending ? null : query.error ? (
           <ErrorNotice error={query.error} retry={() => void query.refetch()} />
         ) : !query.data.pages[0]!.total ? (
           <Empty title={params.search ? 'No matches' : 'No manufacturers yet'}>
@@ -145,7 +115,7 @@ export function CatalogScreen() {
             {query.isFetchingNextPage ? 'Loading…' : 'Load more manufacturers'}
           </Button>
         )}
-      </section>
+      </CatalogLayout>
       {editing && <CatalogEditor {...editing} close={() => setEditing(null)} />}
       <Dialog
         open={!!deleting}
@@ -226,12 +196,7 @@ function CatalogNode({
       : kind === 'materials'
         ? 'colors'
         : null;
-  const Icon =
-    kind === 'manufacturers'
-      ? Factory
-      : kind === 'materials'
-        ? Layers
-        : SwatchBook;
+  const Icon = treeIcons[kind];
   const address = [kind === 'colors' && row.manufacturer, row.parent, row.name]
     .filter(Boolean)
     .join(' / ');
@@ -323,7 +288,14 @@ function CatalogChildren({
   actions: TreeActions;
 }) {
   const query = useInfiniteQuery(treeQuery(kind, parent.id, actions.search));
-  if (query.isPending) return <Loading />;
+  if (query.isPending)
+    return (
+      <TreeLoading
+        icon={treeIcons[kind]}
+        kind={singular[kind]}
+        expandable={kind !== 'colors'}
+      />
+    );
   return (
     <>
       {query.error && (

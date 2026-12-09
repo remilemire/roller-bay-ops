@@ -142,6 +142,42 @@ describe('API boundary', () => {
       issues: [],
     });
   });
+  it('bounds a stalled response body and clears the deadline on cancellation', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async (_url, { signal }: RequestInit) => {
+          return new Response(
+            new ReadableStream({
+              start(controller) {
+                controller.enqueue(new TextEncoder().encode('{"partial":'));
+                signal!.addEventListener(
+                  'abort',
+                  () => controller.error(signal!.reason),
+                  { once: true },
+                );
+              },
+            }),
+          );
+        }),
+      );
+      const stalled = expect(api('/item', z.unknown())).rejects.toMatchObject({
+        status: 408,
+      });
+      await vi.advanceTimersByTimeAsync(15_000);
+      await stalled;
+      const cancel = new AbortController();
+      const cancelled = expect(
+        api('/item', z.unknown(), { signal: cancel.signal }),
+      ).rejects.toBe('left page');
+      cancel.abort('left page');
+      await cancelled;
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   it('never automatically retries mutations or access errors', () => {
     const defaults = createQueryClient().getDefaultOptions();
     expect(defaults.mutations?.retry).toBe(false);
@@ -153,5 +189,7 @@ describe('API boundary', () => {
     expect(retry(0, new ApiError(401, 'expired'))).toBe(false);
     expect(retry(0, new ApiError(503, 'outage'))).toBe(true);
     expect(retry(2, new Error())).toBe(false);
+    expect(retry(0, new ApiError(408, 'timeout'))).toBe(false);
+    expect(retry(0, new ApiError(429, 'busy', 3_600_000))).toBe(false);
   });
 });

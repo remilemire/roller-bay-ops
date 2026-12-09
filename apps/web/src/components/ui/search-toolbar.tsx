@@ -91,10 +91,14 @@ export function SearchForm({
 }
 export function SearchToolbar({
   children,
+  inert,
   ...search
-}: ComponentProps<typeof SearchForm> & { children?: ReactNode }) {
+}: ComponentProps<typeof SearchForm> & {
+  children?: ReactNode;
+  inert?: boolean;
+}) {
   return (
-    <div className="toolbar">
+    <div className="toolbar" inert={inert}>
       <SearchForm {...search} />
       {children}
     </div>
