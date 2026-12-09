@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { allocation, order, stock } from '../fixtures';
 import { ids, mockApi, pickEmployee } from './fixtures';
 
 const sections = [
@@ -33,38 +34,70 @@ test('detail, creation and station pages link their section and use their loaded
   page,
 }) => {
   await mockApi(page);
-  for (const [path, parent, label] of [
-    [`/stock-items/${ids.stock}`, '/stock-items', 'Fabric stock'],
-    [`/stock-receipts/${ids.receipt}`, '/stock-receipts', 'Stock receipts'],
-    ['/stock-receipts/new', '/stock-receipts', 'Stock receipts'],
-    [`/work-orders/${ids.order}`, '/work-orders', 'Work orders'],
-    [`/allocations/${ids.allocation}`, '/allocations', 'Allocations'],
-    ['/allocations/new', '/allocations', 'Allocations'],
+  for (const [path, parent, label, title] of [
+    [
+      `/stock-items/${ids.stock}`,
+      '/stock-items',
+      'Fabric stock',
+      stock.fabricColorCode,
+    ],
+    [
+      `/stock-receipts/${ids.receipt}`,
+      '/stock-receipts',
+      'Stock receipts',
+      'Receipt draft',
+    ],
+    [
+      '/stock-receipts/new',
+      '/stock-receipts',
+      'Stock receipts',
+      'New stock receipt',
+    ],
+    [
+      `/work-orders/${ids.order}`,
+      '/work-orders',
+      'Work orders',
+      order.orderNumber,
+    ],
+    [
+      `/allocations/${ids.allocation}`,
+      '/allocations',
+      'Allocations',
+      allocation.orderNumber,
+    ],
+    ['/allocations/new', '/allocations', 'Allocations', 'Allocate order'],
     [
       `/allocations/${ids.allocation}?action=record-cutting-results`,
       '/allocations',
       'Allocations',
+      `Reconcile ${allocation.orderNumber}`,
     ],
-    ['/stations/employees', '/stations', 'Stations'],
-    ['/stations/review', '/stations', 'Stations'],
-    [`/stations/cutting/${ids.order}`, '/stations', 'Stations'],
-  ]) {
-    await page.goto(path!);
-    const heading = page.getByRole('heading', { level: 1 }).first();
-    await expect(heading).toBeVisible();
-    const crumbs = page.getByRole('navigation', {
-      name: 'Breadcrumb',
-      exact: true,
+    ['/stations/employees', '/stations', 'Stations', 'Employees'],
+    ['/stations/review', '/stations', 'Stations', 'Review cutting results'],
+    [
+      `/stations/cutting/${ids.order}`,
+      '/stations',
+      'Stations',
+      'Cutting sheet',
+    ],
+  ] as const) {
+    await test.step(path, async () => {
+      await page.goto(path);
+      await expect(
+        page.getByRole('heading', { level: 1, name: title, exact: true }),
+      ).toBeVisible();
+      const crumbs = page.getByRole('navigation', {
+        name: 'Breadcrumb',
+        exact: true,
+      });
+      await expect(crumbs.locator('[aria-current="page"]')).toHaveText(title);
+      await expect(
+        crumbs.getByRole('link', { name: label, exact: true }),
+      ).toHaveAttribute('href', parent);
+      await expect(
+        crumbs.getByRole('link', { name: 'Back', exact: true }),
+      ).toHaveAttribute('href', parent);
     });
-    await expect(crumbs.locator('[aria-current="page"]')).toHaveText(
-      (await heading.textContent())!,
-    );
-    await expect(
-      crumbs.getByRole('link', { name: label!, exact: true }),
-    ).toHaveAttribute('href', parent!);
-    await expect(
-      crumbs.getByRole('link', { name: 'Back', exact: true }),
-    ).toHaveAttribute('href', parent!);
   }
 });
 
