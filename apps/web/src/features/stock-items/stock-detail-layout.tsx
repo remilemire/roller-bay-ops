@@ -7,7 +7,7 @@ import { useMeasurementUnits } from '@/features/users';
 import { dateLabel, shortId } from '@/lib/format';
 import { fieldLabel, measurementHelp } from '@/lib/measurements';
 import type { StockItem } from '@roller-bay/shared/stock-items';
-import Link from 'next/link';
+import { RecordLink } from '@/components/records/record-link';
 import { type ReactNode } from 'react';
 export function StockDetailLayout({
   item,
@@ -106,12 +106,12 @@ function StockDetails({ item }: { item?: StockItem }) {
         {item?.sourceStockItemId && (
           <p className="muted">
             Created from{' '}
-            <Link
+            <RecordLink
               className="text-link"
               href={`/stock-items/${item.sourceStockItemId}`}
             >
               {shortId(item.sourceStockItemId)}
-            </Link>
+            </RecordLink>
           </p>
         )}
         <p className="muted">

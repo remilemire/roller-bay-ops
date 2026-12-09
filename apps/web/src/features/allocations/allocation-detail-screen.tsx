@@ -3,6 +3,7 @@ import { AllocationRecordLayout } from './allocation-record-layout';
 import { useCanManage } from '@/features/auth';
 import { CompletionCorrectionEditor } from './completion-correction-editor';
 import Link from 'next/link';
+import { RecordLink } from '@/components/records/record-link';
 import { useRouter } from 'next/navigation';
 import { useState, type ComponentProps, type ReactNode } from 'react';
 import { z } from 'zod';
@@ -231,12 +232,12 @@ function AllocationRecord({
                       · {fieldLabel(units, 'cutLength', cut.lengthMm)}
                       <InfoTip text={measurementHelp.cutLength} />
                     </h3>
-                    <Link
+                    <RecordLink
                       className="text-link"
                       href={`/stock-items/${cut.stockItemId}`}
                     >
                       {shortId(cut.stockItemId)}
-                    </Link>
+                    </RecordLink>
                   </div>
                   <p
                     className="muted"
@@ -356,12 +357,12 @@ function AllocationRecord({
                   <ul>
                     {allocation.completion.unusedStockItemIds.map((stockId) => (
                       <li key={stockId}>
-                        <Link
+                        <RecordLink
                           className="text-link"
                           href={`/stock-items/${stockId}`}
                         >
                           {shortId(stockId)}
-                        </Link>
+                        </RecordLink>
                       </li>
                     ))}
                   </ul>
@@ -381,12 +382,12 @@ function AllocationRecord({
                     {allocation.completion.items.map((outcome) => (
                       <tr key={outcome.stockItemId}>
                         <td>
-                          <Link
+                          <RecordLink
                             className="text-link"
                             href={`/stock-items/${outcome.stockItemId}`}
                           >
                             {shortId(outcome.stockItemId)}
-                          </Link>
+                          </RecordLink>
                         </td>
                         <td>
                           {outcome.outcome === 'consumed'
@@ -458,13 +459,13 @@ function AllocationRecord({
               {allocation.completion.createdStockItemIds.length > 0 && (
                 <div className="inline-actions" style={{ flexWrap: 'wrap' }}>
                   {allocation.completion.createdStockItemIds.map((stockId) => (
-                    <Link
+                    <RecordLink
                       className="text-link"
                       href={`/stock-items/${stockId}`}
                       key={stockId}
                     >
                       Remnant {shortId(stockId)}
-                    </Link>
+                    </RecordLink>
                   ))}
                 </div>
               )}

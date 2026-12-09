@@ -208,6 +208,7 @@ test('a remembered calendar opens directly onto its dates while the order screen
 
 test('a stock detail keeps its field labels through navigation and the inventory request', async ({
   page,
+  isMobile,
 }) => {
   await mockApi(page);
   const loadPage = await holdDestinationCode(page, 'stock-items/[id]');
@@ -219,11 +220,16 @@ test('a stock detail keeps its field labels through navigation and the inventory
     await route.fallback();
   });
   await page.goto('/stock-items');
-  await page
+  const stockLink = page
     .getByRole('table', { name: 'fabric stock' })
     .getByRole('link')
-    .first()
-    .click();
+    .first();
+  if (isMobile) {
+    await stockLink.tap();
+  } else {
+    await stockLink.focus();
+    await stockLink.press('Enter');
+  }
   const details = page
     .getByRole('heading', { name: 'Fabric details' })
     .locator('xpath=ancestor::section');

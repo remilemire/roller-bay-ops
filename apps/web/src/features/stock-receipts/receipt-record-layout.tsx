@@ -7,7 +7,7 @@ import { useMeasurementUnits } from '@/features/users';
 import { dateLabel, shortId } from '@/lib/format';
 import { fieldLabel } from '@/lib/measurements';
 import { stockReceiptRecordSchema } from '@roller-bay/shared/stock-receipts';
-import Link from 'next/link';
+import { RecordLink } from '@/components/records/record-link';
 import { type ReactNode } from 'react';
 import { z } from 'zod';
 type Receipt = Exclude<
@@ -72,13 +72,13 @@ export function ReceiptRecordLayout({
               <td>
                 <div className="inline-actions">
                   {line.stockItemIds.map((stock) => (
-                    <Link
+                    <RecordLink
                       key={stock}
                       className="text-link"
                       href={`/stock-items/${stock}`}
                     >
                       {shortId(stock)}
-                    </Link>
+                    </RecordLink>
                   ))}
                 </div>
               </td>

@@ -1,6 +1,6 @@
 'use client';
 import { StockListLayout, useStockListFilter } from './list-page-layout';
-import Link from 'next/link';
+import { RecordLink } from '@/components/records/record-link';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Layers3 } from 'lucide-react';
@@ -65,7 +65,10 @@ export function StockScreen() {
         {query.data?.items.map((item) => (
           <tr key={item.id}>
             <td>
-              <Link className="cell-leading" href={`/stock-items/${item.id}`}>
+              <RecordLink
+                className="cell-leading"
+                href={`/stock-items/${item.id}`}
+              >
                 <span className="cell-icon">
                   <Layers3 size={17} />
                 </span>
@@ -76,7 +79,7 @@ export function StockScreen() {
                     {item.materialName}
                   </small>
                 </span>
-              </Link>
+              </RecordLink>
             </td>
             <td>{fieldLabel(units, 'rollWidth', item.widthMm)}</td>
             <td>{fieldLabel(units, 'rollLength', item.remainingLengthMm)}</td>

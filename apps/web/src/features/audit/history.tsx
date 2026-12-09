@@ -1,6 +1,6 @@
 'use client';
 import { SkeletonText } from '@/components/ui/skeleton-text';
-import Link from 'next/link';
+import { RecordLink } from '@/components/records/record-link';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { historySchema, type AuditRecordType } from '@roller-bay/shared/audit';
@@ -91,9 +91,9 @@ export function History({ type, id }: { type: AuditRecordType; id: string }) {
                         .filter((c) => c.recordId !== id)
                         .map((c) => (
                           <li key={`${c.recordType}:${c.recordId}`}>
-                            <Link href={`/${c.recordType}/${c.recordId}`}>
+                            <RecordLink href={`/${c.recordType}/${c.recordId}`}>
                               {c.recordType} · {shortId(c.recordId)}
-                            </Link>
+                            </RecordLink>
                           </li>
                         ))}
                     </ul>
