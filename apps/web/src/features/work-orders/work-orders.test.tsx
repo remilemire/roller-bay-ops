@@ -791,6 +791,7 @@ it('groups the working week by day with totals', async () => {
   await user.click(screen.getByRole('button', { name: 'List' }));
   expect(state.replace).toHaveBeenLastCalledWith('/work-orders?view=list', {
     scroll: false,
+    transitionTypes: ['workspace-navigation'],
   });
 });
 

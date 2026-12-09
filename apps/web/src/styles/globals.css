@@ -2233,6 +2233,30 @@ label.detail-label {
     font-size: 27px;
   }
 }
+@keyframes workspace-slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+::view-transition-group(workspace-view) {
+  animation-duration: 0s;
+  overflow: clip;
+}
+::view-transition-old(workspace-view),
+::view-transition-new(workspace-view) {
+  animation: none;
+  object-fit: none;
+  object-position: top left;
+}
+@media screen and (prefers-reduced-motion: no-preference) {
+  ::view-transition-old(workspace-view) {
+    animation: fade-in 120ms ease-out reverse both;
+  }
+  ::view-transition-new(workspace-view) {
+    animation: workspace-slide-in 240ms cubic-bezier(0.22, 0.8, 0.32, 1) both;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -2679,14 +2703,6 @@ label.detail-label {
 .station-choice-arrow {
   color: var(--muted);
   flex-shrink: 0;
-  transition:
-    transform 150ms ease,
-    color 150ms ease;
-}
-.station-choice:hover .station-choice-arrow,
-.station-choice:focus-visible .station-choice-arrow {
-  color: var(--primary);
-  transform: translateX(3px);
 }
 .station-orders {
   display: grid;

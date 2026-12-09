@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, ViewTransition, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -61,6 +61,7 @@ function SidebarLink({
   return (
     <Link
       href={href}
+      transitionTypes={['workspace-navigation']}
       className={`nav-link ${active ? 'active' : ''}`}
       aria-current={active ? 'page' : undefined}
       onClick={onNavigate}
@@ -126,6 +127,7 @@ export function DashboardShell({ children }: { children: ReactNode }) {
     <>
       <Link
         href={productionOnly ? '/stations' : '/'}
+        transitionTypes={['workspace-navigation']}
         className="brand"
         aria-label={
           productionOnly ? 'Roller Bay stations' : 'Roller Bay overview'
@@ -227,9 +229,15 @@ export function DashboardShell({ children }: { children: ReactNode }) {
             <ThemeSwitch />
           </div>
         </header>
-        <main id="workspace-content" className="workspace-content">
-          <PageTitleContext value={setPageTitle}>{children}</PageTitleContext>
-        </main>
+        <ViewTransition
+          name="workspace-view"
+          default="none"
+          update={{ default: 'none', 'workspace-navigation': 'auto' }}
+        >
+          <main id="workspace-content" className="workspace-content">
+            <PageTitleContext value={setPageTitle}>{children}</PageTitleContext>
+          </main>
+        </ViewTransition>
       </div>
       <Dialog
         open={signOutOpen}

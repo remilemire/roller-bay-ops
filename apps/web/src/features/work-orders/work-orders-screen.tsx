@@ -36,7 +36,9 @@ export function WorkOrdersScreen() {
           label="View"
           value={view ?? ''}
           options={views}
-          onChange={(value) => params.set({ view: value })}
+          onChange={(value) =>
+            params.set({ view: value }, ['workspace-navigation'])
+          }
         />
         {/* Adding an order allocates nothing; it waits under To allocate,
             and gets a date once its fabric is allocated. */}

@@ -1,5 +1,52 @@
 import { test, expect } from '@playwright/test';
 import { mockApi, ids } from './fixtures';
+
+test('workspace navigation slides between views and respects reduced motion', async ({
+  page,
+}) => {
+  await mockApi(page);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/');
+  const card = page.getByRole('link', { name: /Orders to allocate/ });
+  await expect(card).toHaveCSS('animation-name', 'none');
+  const slides = await page.evaluateHandle(() => {
+    const views: string[] = [];
+    document.addEventListener('animationstart', (event) => {
+      if (
+        event.animationName === 'workspace-slide-in' &&
+        event.pseudoElement === '::view-transition-new(workspace-view)'
+      )
+        views.push(location.pathname + location.search);
+    });
+    return views;
+  });
+  await card.click();
+  await expect
+    .poll(() =>
+      slides.evaluate((views) =>
+        views.some((url) => url.includes('view=list')),
+      ),
+    )
+    .toBe(true);
+  const views = page.getByRole('group', { name: 'View', exact: true });
+  await views.getByRole('button', { name: 'Week' }).click();
+  await expect
+    .poll(() =>
+      slides.evaluate((views) =>
+        views.some((url) => url.includes('view=week')),
+      ),
+    )
+    .toBe(true);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await views.getByRole('button', { name: 'Month' }).click();
+  await expect(page.locator('.month-grid')).toBeVisible();
+  expect(
+    await slides.evaluate((views) =>
+      views.some((url) => url.includes('view=month')),
+    ),
+  ).toBe(false);
+});
+
 test('session bootstrap and reload hydrate without recoverable React errors', async ({
   page,
 }) => {
