@@ -58,16 +58,39 @@ function showLocations() {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
-  render(
-    <QueryClientProvider client={client}>
-      <LocationsScreen />
-    </QueryClientProvider>,
+  return render(<LocationsScreen />, {
+    wrapper: ({ children }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    ),
+  });
+}
+async function openZone(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(
+    await screen.findByRole('button', { name: 'Warehouse zone' }),
   );
 }
-it('nests levels in their section and zone, with collapsible branches', async () => {
+async function openSection(user: ReturnType<typeof userEvent.setup>) {
+  await openZone(user);
+  await user.click(await screen.findByRole('button', { name: 'A section' }));
+}
+
+it('loads only zones on entry and fetches each branch when opened', async () => {
   showLocations();
   const user = userEvent.setup();
+  const zoneButton = await screen.findByRole('button', {
+    name: 'Warehouse zone',
+  });
+  expect(zoneButton).toHaveAttribute('aria-expanded', 'false');
+  expect(listLocations).toHaveBeenCalledTimes(1);
+  await user.click(zoneButton);
+  const sectionButton = await screen.findByRole('button', {
+    name: 'A section',
+  });
+  expect(sectionButton).toHaveAttribute('aria-expanded', 'false');
+  expect(listLocations).toHaveBeenCalledTimes(2);
+  await user.click(sectionButton);
   const leaf = await screen.findByText('Top');
+  expect(listLocations).toHaveBeenCalledTimes(3);
   const sectionBranch = screen
     .getByRole('button', { name: 'A section' })
     .closest('li')!;
@@ -100,6 +123,7 @@ it('nests levels in their section and zone, with collapsible branches', async ()
 it('creates a level using the section where Add level was clicked', async () => {
   showLocations();
   const user = userEvent.setup();
+  await openZone(user);
   await user.click(
     await screen.findByRole('button', { name: 'Add level to Warehouse / A' }),
   );
@@ -123,6 +147,7 @@ it('shows a rejected level label beside its field', async () => {
   );
   showLocations();
   const user = userEvent.setup();
+  await openZone(user);
   await user.click(
     await screen.findByRole('button', { name: 'Add level to Warehouse / A' }),
   );
@@ -157,6 +182,7 @@ it('loads additional children without dropping the existing branch', async () =>
   }));
   showLocations();
   const user = userEvent.setup();
+  await openSection(user);
   await user.click(
     await screen.findByRole('button', { name: 'Load more levels' }),
   );
@@ -173,12 +199,13 @@ it('loads additional children without dropping the existing branch', async () =>
 it('allows employees to browse the hierarchy without management controls', async () => {
   state.canManage = false;
   showLocations();
+  await openSection(userEvent.setup());
   expect(await screen.findByText('Top')).toBeVisible();
   expect(
     screen.queryByRole('button', { name: /Add|Edit|Delete/ }),
   ).not.toBeInTheDocument();
 });
-it('searches every branch and reorders none of them', async () => {
+it('opens the path to a unique search result and disables reordering', async () => {
   state.search = 'top';
   showLocations();
   await screen.findByText('Top');
@@ -195,4 +222,57 @@ it('searches every branch and reorders none of them', async () => {
     );
   for (const handle of screen.getAllByRole('button', { name: /^Reorder / }))
     expect(handle).toBeDisabled();
+});
+
+it('waits for new matches before opening branches when search changes', async () => {
+  state.search = 'shelf top';
+  const broad =
+    Promise.withResolvers<Awaited<ReturnType<typeof listLocations>>>();
+  vi.mocked(listLocations).mockImplementation(async (kind, search, page) => {
+    if (kind === 'zones' && search === 'shelf') return broad.promise;
+    const items = [
+      kind === 'zones' ? zone : kind === 'sections' ? section : level,
+    ];
+    return { items, total: items.length, page, pageSize: 25 };
+  });
+  const { rerender } = showLocations();
+  await screen.findByText('Top');
+
+  state.search = 'shelf';
+  rerender(<LocationsScreen />);
+  await waitFor(() =>
+    expect(listLocations).toHaveBeenCalledWith(
+      'zones',
+      'shelf',
+      1,
+      expect.any(AbortSignal),
+    ),
+  );
+  expect(listLocations).not.toHaveBeenCalledWith(
+    'sections',
+    'shelf',
+    1,
+    expect.anything(),
+    expect.anything(),
+  );
+  broad.resolve({
+    items: [zone, { ...zone, id: 'zone-2', name: 'Overflow' }],
+    total: 2,
+    page: 1,
+    pageSize: 25,
+  });
+  await screen.findByRole('button', { name: 'Overflow zone' });
+  expect(
+    screen.getByRole('button', { name: 'Warehouse zone' }),
+  ).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.queryByText('Top')).not.toBeInTheDocument();
+  await openZone(userEvent.setup());
+  expect(await screen.findByText('Top')).toBeVisible();
+
+  state.search = '';
+  rerender(<LocationsScreen />);
+  expect(
+    await screen.findByRole('button', { name: 'Warehouse zone' }),
+  ).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.queryByText('Top')).not.toBeInTheDocument();
 });

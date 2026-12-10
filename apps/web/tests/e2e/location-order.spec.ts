@@ -91,8 +91,17 @@ async function locations(page: Page, role = 'admin') {
     return send({ items, total: items.length, page: 1, pageSize: 25 });
   });
   await page.goto('/locations');
-  await expect(page.getByText('Bottom', { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Warehouse zone', exact: true }),
+  ).toBeVisible();
   return state;
+}
+async function openWarehouseSection(page: Page) {
+  await page
+    .getByRole('button', { name: 'Warehouse zone', exact: true })
+    .click();
+  await page.getByRole('button', { name: 'A section', exact: true }).click();
+  await expect(page.getByText('Bottom', { exact: true })).toBeVisible();
 }
 const handles = (page: Page, kind = 'zone') =>
   page.getByRole('button', { name: new RegExp(`^Reorder ${kind} `) });
@@ -127,9 +136,6 @@ test('drags a zone with animated siblings and saves its relative position', asyn
 }, testInfo) => {
   const state = await locations(page);
   await page.screenshot({ path: testInfo.outputPath('hierarchy.png') });
-  await page
-    .getByRole('button', { name: 'Warehouse zone', exact: true })
-    .click();
   const first = handles(page).nth(0);
   const second = handles(page).nth(1);
   const a = (await first.boundingBox())!;
@@ -161,6 +167,7 @@ test('reorders nested sections and levels with the keyboard', async ({
   page,
 }) => {
   const state = await locations(page);
+  await openWarehouseSection(page);
   await keyboardMove(page, 'Reorder level Warehouse / A / Top');
   await expect(handles(page, 'level').first()).toHaveAccessibleName(
     'Reorder level Warehouse / A / Middle',
@@ -176,6 +183,7 @@ test('Escape cancels and failed saves restore the original order', async ({
   page,
 }) => {
   const state = await locations(page);
+  await openWarehouseSection(page);
   await keyboardMove(
     page,
     'Reorder level Warehouse / A / Top',
@@ -210,6 +218,7 @@ test('hides numeric order fields and restricts reordering while searching', asyn
 
 test('employees have no drag controls', async ({ page }) => {
   await locations(page, 'staff');
+  await openWarehouseSection(page);
   await expect(page.getByRole('button', { name: /^Reorder / })).toHaveCount(0);
 });
 
@@ -219,6 +228,7 @@ test('touch dragging works and reduced motion disables row transitions', async (
 }) => {
   test.skip(!isMobile, 'Touch gesture coverage uses the tablet viewport.');
   const state = await locations(page);
+  await openWarehouseSection(page);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   const first = handles(page, 'level').nth(0);
   const second = handles(page, 'level').nth(1);
@@ -259,6 +269,7 @@ test('touch dragging works and reduced motion disables row transitions', async (
 
 test('moves an expanded zone with its entire branch', async ({ page }) => {
   const state = await locations(page);
+  await openWarehouseSection(page);
   await keyboardMove(page, 'Reorder zone Warehouse');
   await expect(handles(page).first()).toHaveAccessibleName(
     'Reorder zone Workshop',
