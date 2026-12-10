@@ -115,9 +115,15 @@ export function LocationsScreen() {
           </Empty>
         ) : (
           <LocationTree
+            key={params.search}
             kind="zones"
             rows={query.data.pages.flatMap((page) => page.items)}
             actions={actions}
+            expandSingleMatch={
+              !!params.search &&
+              !query.isPlaceholderData &&
+              query.data.pages[0]!.total === 1
+            }
             reorderDisabled={!!params.search || query.isFetching}
           />
         )}
@@ -177,11 +183,13 @@ function LocationTree({
   kind,
   rows,
   actions,
+  expandSingleMatch,
   reorderDisabled,
 }: {
   kind: LocationKind;
   rows: LocationRow[];
   actions: TreeActions;
+  expandSingleMatch: boolean;
   reorderDisabled: boolean;
 }) {
   const id = useId();
@@ -302,6 +310,7 @@ function LocationTree({
                 kind={kind}
                 row={row}
                 actions={actions}
+                expandSingleMatch={expandSingleMatch}
                 reorderDisabled={disabled}
               />
             ))}
@@ -315,14 +324,18 @@ function LocationNode({
   kind,
   row,
   actions,
+  expandSingleMatch,
   reorderDisabled,
 }: {
   kind: LocationKind;
   row: LocationRow;
   actions: TreeActions;
+  expandSingleMatch: boolean;
   reorderDisabled: boolean;
 }) {
-  const [expanded, setExpanded] = useState(true);
+  // Follow a unique search match until the user explicitly opens or closes it.
+  const [manualExpansion, setManualExpansion] = useState<boolean>();
+  const expanded = manualExpansion ?? expandSingleMatch;
   const {
     setNodeRef,
     setActivatorNodeRef,
@@ -370,7 +383,7 @@ function LocationNode({
             aria-label={`${row.name} ${singular[kind]}`}
             aria-expanded={expanded}
             aria-controls={`children-${row.id}`}
-            onClick={() => setExpanded(!expanded)}
+            onClick={() => setManualExpansion(!expanded)}
           >
             {expanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
             <Icon size={18} />
@@ -391,7 +404,7 @@ function LocationNode({
                 variant="ghost"
                 size="sm"
                 onClick={() => {
-                  setExpanded(true);
+                  setManualExpansion(true);
                   actions.edit({ kind: childKind, parent: row });
                 }}
                 aria-label={`Add ${singular[childKind]} to ${address}`}
@@ -481,6 +494,9 @@ function LocationChildren({
                 kind={kind}
                 rows={query.data.pages.flatMap((page) => page.items)}
                 actions={actions}
+                expandSingleMatch={
+                  !!actions.search && query.data.pages[0]!.total === 1
+                }
                 // A search lists only some siblings, which cannot be ordered.
                 reorderDisabled={!!actions.search || query.isFetching}
               />
