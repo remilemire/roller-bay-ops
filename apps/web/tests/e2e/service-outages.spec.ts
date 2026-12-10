@@ -6,6 +6,13 @@ test('a silent session service times out without showing private data and can re
 }) => {
   await page.clock.install();
   await mockApi(page);
+  const privateRequests: string[] = [];
+  page.on('request', (request) => {
+    const { pathname } = new URL(request.url());
+    if (pathname.startsWith('/api/') && pathname !== '/api/auth/me') {
+      privateRequests.push(pathname);
+    }
+  });
   let requests = 0;
   await page.route('**/api/auth/me', async (route) => {
     requests++;
@@ -14,7 +21,16 @@ test('a silent session service times out without showing private data and can re
   });
   await page.goto('/');
   await expect(page.getByRole('status')).toHaveText('Loading your workspace…');
+  for (const [table, column] of [
+    ['work orders', 'Ship date'],
+    ['allocations', 'Status'],
+  ]) {
+    const preview = page.locator(`table[aria-label="${table}"]`);
+    await expect(preview.locator('th', { hasText: column })).toBeVisible();
+    await expect(preview.locator('tbody .skeleton-bar').first()).toBeVisible();
+  }
   await expect.poll(() => requests).toBe(1);
+  expect(privateRequests).toEqual([]);
   await page.clock.fastForward(15_100);
   await expect(page.getByRole('main').getByRole('alert')).toContainText(
     'took too long',

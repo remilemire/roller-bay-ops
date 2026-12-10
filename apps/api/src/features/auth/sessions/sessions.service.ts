@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import session from 'express-session';
+import { sessionCookieNames } from '@roller-bay/shared/auth';
 import type { CookieOptions, Request, Response } from 'express';
 import type { Environment } from '../../../config/environment.js';
 import { SessionsRepository } from './sessions.repository.js';
@@ -21,7 +22,9 @@ export class SessionsService {
     private readonly config: ConfigService<Environment, true>,
   ) {
     const secure = config.get('NODE_ENV', { infer: true }) === 'production';
-    this.cookieName = secure ? '__Host-roller_bay.sid' : 'roller_bay.sid';
+    this.cookieName = secure
+      ? sessionCookieNames.secure
+      : sessionCookieNames.local;
     this.cookieOptions = { httpOnly: true, sameSite: 'lax', secure, path: '/' };
     this.middleware = session({
       name: this.cookieName,

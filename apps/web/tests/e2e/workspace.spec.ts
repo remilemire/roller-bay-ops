@@ -143,7 +143,25 @@ test('an unauthenticated visitor sees the Microsoft sign-in screen', async ({
   page,
 }) => {
   await mockApi(page, { signedIn: false });
+  const loginRoute = Promise.withResolvers<void>();
+  await page.route(
+    (url) => url.pathname === '/login',
+    async (route) => {
+      await loginRoute.promise;
+      await route.continue();
+    },
+  );
   await page.goto('/stock-items');
+  try {
+    // The sign-in form is already usable while the router fetches /login.
+    await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+    await expect(
+      page.getByRole('link', { name: 'Continue with Microsoft' }),
+    ).toBeVisible();
+    await expect(page.locator('.workspace')).toHaveCount(0);
+  } finally {
+    loginRoute.resolve();
+  }
   await expect(page).toHaveURL(/\/login$/);
   await expect(
     page.getByRole('link', { name: 'Continue with Microsoft' }),

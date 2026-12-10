@@ -1,6 +1,11 @@
 import { z } from 'zod';
 import { userSchema } from '../users/index.js';
 
+export const sessionCookieNames = {
+  secure: '__Host-roller_bay.sid',
+  local: 'roller_bay.sid',
+} as const;
+
 export const currentUserSchema = userSchema;
 export type { User as CurrentUser } from '../users/index.js';
 

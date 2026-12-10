@@ -4,6 +4,27 @@ import { runInNewContext } from 'node:vm';
 import { test, expect, type Page } from '@playwright/test';
 import { ids, mockApi } from './fixtures';
 
+test.describe('before JavaScript starts', () => {
+  test.use({ javaScriptEnabled: false });
+
+  test('Overview paints its tables and sign-in paints its form', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    for (const label of ['work orders', 'allocations']) {
+      // React can also stream a hidden copy of the next render.
+      const table = page.locator(`table[aria-label="${label}"]:visible`);
+      await expect(table.locator('thead')).toBeVisible();
+      await expect(table.locator('tbody .skeleton-bar').first()).toBeVisible();
+    }
+    await page.goto('/login');
+    await expect(
+      page.getByRole('link', { name: 'Continue with Microsoft' }),
+    ).toBeVisible();
+    await expect(page.locator('.workspace')).toHaveCount(0);
+  });
+});
+
 test('a slow shipping panel keeps its headings and the rest of Overview stays usable', async ({
   page,
 }) => {

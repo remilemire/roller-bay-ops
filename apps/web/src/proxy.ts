@@ -1,3 +1,4 @@
+import { sessionCookieNames } from '@roller-bay/shared/auth';
 import {
   FRONTEND_PROXY_CLIENT_IP_HEADER,
   FRONTEND_PROXY_SECRET_HEADER,
@@ -14,6 +15,26 @@ export function proxy(request: NextRequest) {
   const apiOrigin = process.env.API_ORIGIN?.trim();
   // Local development and browser tests reach the API without this proxy.
   if (!apiOrigin) return NextResponse.next();
+
+  if (request.nextUrl.pathname === '/') {
+    // With the same-origin proxy, a missing session cookie already rules out a
+    // signed-in visit. A present cookie still requires the usual /auth/me check.
+    const apiBase = (process.env.NEXT_PUBLIC_API_URL ?? '/api').replace(
+      /\/$/,
+      '',
+    );
+    if (
+      apiBase === '/api' &&
+      !Object.values(sessionCookieNames).some((name) =>
+        request.cookies.has(name),
+      )
+    ) {
+      const login = NextResponse.redirect(new URL('/login', request.url));
+      login.headers.set('Cache-Control', 'private, no-store');
+      return login;
+    }
+    return NextResponse.next();
+  }
 
   const headers = new Headers(request.headers);
   // Set or delete both headers: whatever a browser sent under these names is
@@ -37,4 +58,4 @@ export function proxy(request: NextRequest) {
 }
 
 // Must stay a static literal; Next reads it at build time.
-export const config = { matcher: '/api/:path*' };
+export const config = { matcher: ['/', '/api/:path*'] };
