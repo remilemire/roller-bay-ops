@@ -25,12 +25,42 @@ function incoming(headers: Record<string, string> = {}) {
 beforeEach(() => {
   vi.stubEnv('API_ORIGIN', undefined);
   vi.stubEnv('API_PROXY_SECRET', undefined);
+  vi.stubEnv('NEXT_PUBLIC_API_URL', undefined);
   vi.stubEnv('VERCEL', undefined);
 });
 afterEach(() => vi.unstubAllEnvs());
 
-it('runs only for API requests', () => {
-  expect(config.matcher).toBe('/api/:path*');
+it('matches the landing page and the API', () => {
+  expect(config.matcher).toEqual(['/', '/api/:path*']);
+});
+
+const landing = (cookie = '') =>
+  new NextRequest('https://ops.example.com/', { headers: { cookie } });
+
+it('sends a visitor without a session cookie straight to sign-in on the proxied landing page', () => {
+  vi.stubEnv('API_ORIGIN', 'https://api.example.com');
+  const response = proxy(landing('preference=dark'));
+  expect(response.status).toBe(307);
+  expect(response.headers.get('location')).toBe(
+    'https://ops.example.com/login',
+  );
+  expect(response.headers.get('cache-control')).toBe('private, no-store');
+});
+
+it.each(['__Host-roller_bay.sid', 'roller_bay.sid'])(
+  'leaves the session check to the API when %s is present',
+  (name) => {
+    vi.stubEnv('API_ORIGIN', 'https://api.example.com');
+    expect(
+      proxy(landing(`${name}=unverified`)).headers.get('x-middleware-next'),
+    ).toBe('1');
+  },
+);
+
+it('leaves the landing page to the session check when the browser contacts another origin', () => {
+  vi.stubEnv('API_ORIGIN', 'https://api.example.com');
+  vi.stubEnv('NEXT_PUBLIC_API_URL', 'https://api.example.com/api');
+  expect(proxy(landing()).headers.get('x-middleware-next')).toBe('1');
 });
 
 it('leaves direct local development unchanged', () => {

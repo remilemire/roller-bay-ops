@@ -57,7 +57,7 @@ async function hydrateWithCachedSession(
 
 it('hydrates the loading screen before showing an already cached authenticated workspace', async () => {
   await hydrateWithCachedSession(
-    <AuthBoundary>
+    <AuthBoundary loading={<p>Checking session</p>}>
       <div>Private workspace</div>
     </AuthBoundary>,
     (client) => {
@@ -80,7 +80,7 @@ async function cacheDeactivatedSession(client: QueryClient) {
 
 it('hydrates consistently when a deactivated session is cached before the dashboard', async () => {
   await hydrateWithCachedSession(
-    <AuthBoundary>
+    <AuthBoundary loading={<p>Checking session</p>}>
       <div>Private workspace</div>
     </AuthBoundary>,
     cacheDeactivatedSession,

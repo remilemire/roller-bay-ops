@@ -1,5 +1,5 @@
 'use client';
-import { WorkspaceLoading } from '@/components/layout/workspace-loading';
+import { LoginScreen } from './login-screen';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
@@ -29,7 +29,13 @@ export function SessionEvents() {
   }, [client]);
   return null;
 }
-export function AuthBoundary({ children }: { children: ReactNode }) {
+export function AuthBoundary({
+  children,
+  loading,
+}: {
+  children: ReactNode;
+  loading: ReactNode;
+}) {
   const hydrated = useHydrated();
   const session = useQuery(sessionQuery());
   const router = useRouter();
@@ -38,8 +44,8 @@ export function AuthBoundary({ children }: { children: ReactNode }) {
   }, [session.data, router]);
   // SessionEvents may fill the cache before this Suspense subtree hydrates.
   // Match the server's loading screen until hydration has finished.
-  if (!hydrated || session.isPending || session.data === null)
-    return <WorkspaceLoading />;
+  if (!hydrated || session.isPending) return loading;
+  if (session.data === null) return <LoginScreen />;
   // Keep mounted forms through transient refetch failures when a session is
   // already known; explicit loss of access still closes the workspace.
   if (
