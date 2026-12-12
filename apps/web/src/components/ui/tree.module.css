@@ -113,11 +113,28 @@ button.label {
   opacity: 0.35;
   cursor: default;
 }
+/* The edit and delete buttons set the loaded row's height. */
+span.dragHandle {
+  height: var(--control-height);
+}
 .dragging .dragHandle {
   cursor: grabbing;
 }
 .row > .label {
   flex: 1;
+}
+@media (max-width: 600px) {
+  /* Keep the name beside its handle. The action buttons get their own line,
+     reserved during loading too, so they can't squeeze the name into a column. */
+  .row:has(> .dragHandle) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: repeat(2, minmax(var(--control-height), auto));
+  }
+  .row:has(> .dragHandle) > .actions {
+    grid-column: 1 / -1;
+    justify-self: end;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .node,

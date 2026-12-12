@@ -1,4 +1,4 @@
-import { ChevronRight, type LucideIcon } from 'lucide-react';
+import { ChevronRight, GripVertical, type LucideIcon } from 'lucide-react';
 import { Loading } from './feedback';
 import { SkeletonText } from './skeleton-text';
 import styles from './tree.module.css';
@@ -7,10 +7,12 @@ export function TreeLoading({
   icon: Icon,
   kind,
   expandable,
+  showReorderHandle = false,
 }: {
   icon: LucideIcon;
   kind: string;
   expandable: boolean;
+  showReorderHandle?: boolean;
 }) {
   return (
     <Loading label={`Loading ${kind} records…`}>
@@ -18,6 +20,11 @@ export function TreeLoading({
         {[0, 1, 2].map((row) => (
           <li key={row} className={styles.node}>
             <div className={styles.row}>
+              {showReorderHandle && (
+                <span className={styles.dragHandle}>
+                  <GripVertical size={17} />
+                </span>
+              )}
               <div
                 className={
                   expandable ? styles.label : `${styles.label} ${styles.leaf}`

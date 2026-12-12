@@ -43,6 +43,7 @@ export function LocationsLayout({
             icon={treeIcons.zones}
             kind={singular.zones}
             expandable
+            showReorderHandle={canManage}
           />
         )}
         {children}

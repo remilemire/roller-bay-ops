@@ -1,7 +1,15 @@
 'use client';
-import { useEffect, useState, ViewTransition, type ReactNode } from 'react';
+import {
+  startTransition,
+  useEffect,
+  useLayoutEffect,
+  useOptimistic,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Box,
@@ -48,30 +56,71 @@ function SidebarLink({
   href,
   label,
   Icon,
+  pendingSection,
   onNavigate,
 }: {
   href: string;
   label: string;
   Icon: LucideIcon;
-  onNavigate: () => void;
+  pendingSection: string | null;
+  onNavigate: (label: string) => void;
 }) {
   const pathname = usePathname();
   const active =
     pathname === href || (href !== '/' && pathname.startsWith(`${href}/`));
+  const selected = pendingSection ? pendingSection === label : active;
   return (
     <Link
       href={href}
-      transitionTypes={['workspace-navigation']}
-      className={`nav-link ${active ? 'active' : ''}`}
+      className={`nav-link ${selected ? 'active' : ''}`}
       aria-current={active ? 'page' : undefined}
-      onClick={onNavigate}
+      aria-busy={pendingSection === label || undefined}
+      onNavigate={() => onNavigate(label)}
     >
       <Icon size={20} />
       <span>{label}</span>
-      {active && <span className="nav-dot" />}
+      {selected && <span className="nav-dot" />}
     </Link>
   );
 }
+function WorkspaceContent({ children }: { children: ReactNode }) {
+  const main = useRef<HTMLElement>(null);
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const view = pathname === '/work-orders' ? params.get('view') : null;
+  const previous = useRef({ pathname, view });
+  const slide = useRef<Animation | undefined>(undefined);
+
+  useLayoutEffect(() => {
+    const from = previous.current;
+    previous.current = { pathname, view };
+    const enteredSection =
+      pathname !== from.pathname &&
+      sections.some((item) => item.href === pathname);
+    const switchedView =
+      pathname === from.pathname && from.view && view && from.view !== view;
+    if (!enteredSection && !switchedView) return;
+
+    slide.current?.cancel();
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    // A snapshot intercepts clicks until the transition ends in WebKit.
+    slide.current = main.current?.animate(
+      [{ transform: 'translateX(28px)' }, { transform: 'none' }],
+      {
+        id: 'workspace-slide-in',
+        duration: 185,
+        easing: 'cubic-bezier(0.2, 0.65, 0.35, 1)',
+      },
+    );
+  }, [pathname, view]);
+
+  return (
+    <main ref={main} id="workspace-content" className="workspace-content">
+      {children}
+    </main>
+  );
+}
+
 export function DashboardShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
@@ -87,6 +136,13 @@ export function DashboardShell({ children }: { children: ReactNode }) {
     if (productionOnly && !stationRoute) router.replace('/stations');
   }, [productionOnly, stationRoute, router]);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [pendingSection, setPendingSection] = useOptimistic<string | null>(
+    null,
+  );
+  const navigate = (label: string) => {
+    setMobileOpen(false);
+    startTransition(() => setPendingSection(label));
+  };
   const [signOutOpen, setSignOutOpen] = useState(false);
   const [pageTitle, setPageTitle] = useState<string | null>(null);
   const client = useQueryClient();
@@ -127,12 +183,11 @@ export function DashboardShell({ children }: { children: ReactNode }) {
     <>
       <Link
         href={productionOnly ? '/stations' : '/'}
-        transitionTypes={['workspace-navigation']}
         className="brand"
         aria-label={
           productionOnly ? 'Roller Bay stations' : 'Roller Bay overview'
         }
-        onClick={() => setMobileOpen(false)}
+        onNavigate={() => navigate(productionOnly ? 'Stations' : 'Overview')}
       >
         <CompanyLogo />
         <span className="brand-caption">ROLLER BAY OPS</span>
@@ -150,7 +205,8 @@ export function DashboardShell({ children }: { children: ReactNode }) {
               key={href}
               label={label}
               Icon={Icon}
-              onNavigate={() => setMobileOpen(false)}
+              pendingSection={pendingSection}
+              onNavigate={navigate}
             />
           ))}
       </nav>
@@ -159,7 +215,8 @@ export function DashboardShell({ children }: { children: ReactNode }) {
           href="/settings"
           label="Settings"
           Icon={Settings2}
-          onNavigate={() => setMobileOpen(false)}
+          pendingSection={pendingSection}
+          onNavigate={navigate}
         />
         <button
           className="user-card"
@@ -223,21 +280,19 @@ export function DashboardShell({ children }: { children: ReactNode }) {
             >
               <Menu size={22} />
             </Button>
-            <Breadcrumbs sections={sections} title={pageTitle} />
+            <Breadcrumbs
+              sections={sections}
+              title={pageTitle}
+              pendingSection={pendingSection}
+            />
           </div>
           <div className="topbar-actions">
             <ThemeSwitch />
           </div>
         </header>
-        <ViewTransition
-          name="workspace-view"
-          default="none"
-          update={{ default: 'none', 'workspace-navigation': 'auto' }}
-        >
-          <main id="workspace-content" className="workspace-content">
-            <PageTitleContext value={setPageTitle}>{children}</PageTitleContext>
-          </main>
-        </ViewTransition>
+        <WorkspaceContent>
+          <PageTitleContext value={setPageTitle}>{children}</PageTitleContext>
+        </WorkspaceContent>
       </div>
       <Dialog
         open={signOutOpen}

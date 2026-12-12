@@ -13,10 +13,7 @@ export function useListParams() {
     page,
     search: params.get('search') ?? '',
     get: (name: string) => params.get(name) ?? '',
-    set(
-      values: Record<string, string | number | null>,
-      transitionTypes?: string[],
-    ) {
+    set(values: Record<string, string | number | null>) {
       const next = new URLSearchParams(params);
       if (!('page' in values)) next.delete('page');
       for (const [key, value] of Object.entries(values))
@@ -24,7 +21,6 @@ export function useListParams() {
         else next.set(key, String(value));
       router.replace(`${pathname}${next.size ? `?${next}` : ''}`, {
         scroll: false,
-        transitionTypes,
       });
     },
   };

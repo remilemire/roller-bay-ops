@@ -227,6 +227,7 @@ textarea {
   margin-bottom: 12px;
 }
 .workspace {
+  overflow-x: clip;
   min-height: 100vh;
   padding: var(--workspace-inset);
 }
@@ -2259,29 +2260,6 @@ label.detail-label {
   }
   .stat-value {
     font-size: 27px;
-  }
-}
-@keyframes workspace-slide-in {
-  from {
-    transform: translateX(28px);
-  }
-}
-::view-transition-group(workspace-view) {
-  animation-duration: 0s;
-  overflow: clip;
-}
-::view-transition-old(workspace-view),
-::view-transition-new(workspace-view) {
-  animation: none;
-  object-fit: none;
-  object-position: top left;
-}
-@media screen and (prefers-reduced-motion: no-preference) {
-  ::view-transition-old(workspace-view) {
-    display: none;
-  }
-  ::view-transition-new(workspace-view) {
-    animation: workspace-slide-in 185ms cubic-bezier(0.2, 0.65, 0.35, 1) both;
   }
 }
 @media (prefers-reduced-motion: reduce) {

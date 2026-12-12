@@ -63,6 +63,7 @@ const treeQuery = (kind: CatalogKind, parentId: string, search: string) =>
   });
 export function CatalogScreen() {
   const params = useListParams();
+  const search = params.search.trim();
   const canManage = useCanManage();
   const [editing, setEditing] = useState<EditingCatalog | null>(null);
   const [deleting, setDeleting] = useState<{
@@ -70,7 +71,7 @@ export function CatalogScreen() {
     row: CatalogRow;
   } | null>(null);
   const client = useQueryClient();
-  const query = useInfiniteQuery(treeQuery('manufacturers', '', params.search));
+  const query = useInfiniteQuery(treeQuery('manufacturers', '', search));
   const remove = useMutation({
     mutationFn: () => deleteCatalog(deleting!.kind, deleting!.row.id),
     onSuccess: async () => {
@@ -80,7 +81,7 @@ export function CatalogScreen() {
   });
   const actions: TreeActions = {
     canManage,
-    search: params.search,
+    search,
     edit: setEditing,
     remove: (kind, row) => {
       remove.reset();
@@ -96,14 +97,20 @@ export function CatalogScreen() {
         {query.isPending ? null : query.error ? (
           <ErrorNotice error={query.error} retry={() => void query.refetch()} />
         ) : !query.data.pages[0]!.total ? (
-          <Empty title={params.search ? 'No matches' : 'No manufacturers yet'}>
+          <Empty title={search ? 'No matches' : 'No manufacturers yet'}>
             Add a manufacturer, then its materials and colors.
           </Empty>
         ) : (
           <CatalogTree
+            key={search}
             kind="manufacturers"
             rows={query.data.pages.flatMap((page) => page.items)}
             actions={actions}
+            expandSingleMatch={
+              !!search &&
+              !query.isPlaceholderData &&
+              query.data.pages[0]!.total === 1
+            }
           />
         )}
         {query.hasNextPage && (
@@ -157,15 +164,30 @@ function CatalogTree({
   kind,
   rows,
   actions,
+  expandSingleMatch,
 }: {
   kind: CatalogKind;
   rows: CatalogRow[];
   actions: TreeActions;
+  expandSingleMatch: boolean;
 }) {
+  const search = actions.search.toLowerCase();
   return (
     <ul className={styles.tree}>
       {rows.map((row) => (
-        <CatalogNode key={row.id} kind={kind} row={row} actions={actions} />
+        <CatalogNode
+          key={row.id}
+          kind={kind}
+          row={row}
+          actions={actions}
+          defaultExpanded={
+            expandSingleMatch &&
+            (kind === 'manufacturers' ||
+              (kind === 'materials' &&
+                !row.name.toLowerCase().includes(search) &&
+                !row.manufacturer.toLowerCase().includes(search)))
+          }
+        />
       ))}
     </ul>
   );
@@ -174,22 +196,16 @@ function CatalogNode({
   kind,
   row,
   actions,
+  defaultExpanded,
 }: {
   kind: CatalogKind;
   row: CatalogRow;
   actions: TreeActions;
+  defaultExpanded: boolean;
 }) {
   const units = useMeasurementUnits();
-  // Every open branch is a request on load and after each save. Materials
-  // start closed so a full catalog stays well inside the API rate limit.
-  // A search opens a material that matched only through its colors.
-  const [toggled, setExpanded] = useState<boolean | null>(null);
-  const found = (name: string) =>
-    name.toLowerCase().includes(actions.search.toLowerCase());
-  const expanded =
-    toggled ??
-    (kind === 'manufacturers' ||
-      (!!actions.search && !found(row.name) && !found(row.manufacturer)));
+  const [manualExpansion, setExpanded] = useState<boolean>();
+  const expanded = manualExpansion ?? defaultExpanded;
   const childKind =
     kind === 'manufacturers'
       ? 'materials'
@@ -318,6 +334,9 @@ function CatalogChildren({
             kind={kind}
             rows={query.data.pages.flatMap((page) => page.items)}
             actions={actions}
+            expandSingleMatch={
+              !!actions.search && query.data.pages[0]!.total === 1
+            }
           />
         ))}
       {query.hasNextPage && (
