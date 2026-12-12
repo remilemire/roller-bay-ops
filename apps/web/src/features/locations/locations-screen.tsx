@@ -471,6 +471,7 @@ function LocationChildren({
           icon={treeIcons[kind]}
           kind={singular[kind]}
           expandable={kind !== 'levels'}
+          showReorderHandle={actions.canManage}
         />
       ) : (
         <>

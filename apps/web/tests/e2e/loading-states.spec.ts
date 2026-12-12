@@ -25,6 +25,64 @@ test.describe('before JavaScript starts', () => {
   });
 });
 
+for (const role of ['admin', 'staff']) {
+  test(`Locations keeps row labels aligned as each branch loads for ${role}`, async ({
+    page,
+  }, testInfo) => {
+    if (testInfo.project.name === 'tablet')
+      await page.setViewportSize({ width: 390, height: 844 });
+    await mockApi(page, { role });
+    const branches = [
+      { path: '/api/locations/zones', name: 'Warehouse', kind: 'zone' },
+      { path: '/api/locations/sections', name: 'A', kind: 'section' },
+      { path: '/api/locations', name: '2', kind: 'level' },
+    ].map((branch) => ({ ...branch, gate: Promise.withResolvers<void>() }));
+    for (const { path, gate } of branches) {
+      await page.route(
+        (url) => url.pathname === path,
+        async (route) => {
+          await gate.promise;
+          await route.fallback();
+        },
+      );
+    }
+    const tree = page.getByRole('region', { name: 'Location hierarchy' });
+    try {
+      await page.goto('/locations');
+      for (const { name, kind, gate } of branches) {
+        const loading = tree.locator('.loading');
+        const label = loading.locator('strong').first();
+        await expect(label).toBeVisible();
+        await expect(loading.locator('svg.lucide-grip-vertical')).toHaveCount(
+          role === 'admin' ? 3 : 0,
+        );
+        const before = (await label.boundingBox())!;
+        const loadingRowHeight = await label.evaluate(
+          (el) =>
+            el.closest('li')!.firstElementChild!.getBoundingClientRect().height,
+        );
+        gate.resolve();
+        const loaded = tree.getByText(name, { exact: true });
+        await expect(loaded).toBeVisible();
+        const after = (await loaded.boundingBox())!;
+        expect(Math.abs(after.x - before.x)).toBeLessThan(1);
+        expect(Math.abs(after.y - before.y)).toBeLessThan(1);
+        const rowHeight = await loaded.evaluate(
+          (el) =>
+            el.closest('li')!.firstElementChild!.getBoundingClientRect().height,
+        );
+        expect(Math.abs(rowHeight - loadingRowHeight)).toBeLessThan(1);
+        if (kind !== 'level')
+          await tree
+            .getByRole('button', { name: `${name} ${kind}`, exact: true })
+            .click();
+      }
+    } finally {
+      for (const { gate } of branches) gate.resolve();
+    }
+  });
+}
+
 test('a slow shipping panel keeps its headings and the rest of Overview stays usable', async ({
   page,
 }) => {
