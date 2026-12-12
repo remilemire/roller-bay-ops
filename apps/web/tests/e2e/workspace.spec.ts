@@ -11,13 +11,29 @@ test('workspace navigation slides between views and respects reduced motion', as
   await expect(card).toHaveCSS('animation-name', 'none');
   const slides = await page.evaluateHandle(() => {
     const views: string[] = [];
-    document.addEventListener('animationstart', (event) => {
+    // Sample a painted frame: the live controls should receive pointer input
+    // even while the incoming workspace is still sliding into position.
+    function sample() {
+      const main = document.querySelector('main');
+      const control = main?.querySelector('button[aria-pressed="true"]');
       if (
-        event.animationName === 'workspace-slide-in' &&
-        event.pseudoElement === '::view-transition-new(workspace-view)'
-      )
-        views.push(location.pathname + location.search);
-    });
+        control &&
+        main?.getAnimations().some((slide) => slide.id === 'workspace-slide-in')
+      ) {
+        const rect = control.getBoundingClientRect();
+        if (
+          control.contains(
+            document.elementFromPoint(
+              rect.x + rect.width / 2,
+              rect.y + rect.height / 2,
+            ),
+          )
+        )
+          views.push(location.pathname + location.search);
+      }
+      requestAnimationFrame(sample);
+    }
+    requestAnimationFrame(sample);
     return views;
   });
   await card.click();
@@ -45,6 +61,45 @@ test('workspace navigation slides between views and respects reduced motion', as
       views.some((url) => url.includes('view=month')),
     ),
   ).toBe(false);
+});
+
+test('a sidebar click reports its destination while the route is still in flight', async ({
+  page,
+}, testInfo) => {
+  await mockApi(page);
+  const gate = Promise.withResolvers<void>();
+  await page.route(
+    (url) => url.pathname === '/locations',
+    async (route) => {
+      await gate.promise;
+      await route.continue();
+    },
+  );
+  await page.goto('/stock-receipts');
+  if (testInfo.project.name === 'tablet')
+    await page.getByRole('button', { name: 'Open navigation' }).click();
+  const locations = page
+    .getByRole('navigation', { name: 'Main navigation' })
+    .getByRole('link', { name: 'Locations', exact: true });
+  try {
+    await locations.click();
+    if (testInfo.project.name === 'desktop') {
+      await expect(locations).toHaveClass(/active/);
+      await expect(locations).not.toHaveAttribute('aria-current');
+    }
+    await expect(
+      page.getByRole('status').filter({ hasText: 'Opening Locations…' }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'Stock receipts', exact: true }),
+    ).toBeVisible();
+  } finally {
+    gate.resolve();
+  }
+  await expect(
+    page.getByRole('heading', { name: 'Locations', exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText('Opening Locations…')).toHaveCount(0);
 });
 
 test('session bootstrap and reload hydrate without recoverable React errors', async ({

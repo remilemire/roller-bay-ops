@@ -3,6 +3,7 @@ import { RecordTable } from '@/components/ui/record-table';
 import { SkeletonText } from '@/components/ui/skeleton-text';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
+import { RecordLink } from '@/components/records/record-link';
 import {
   ClipboardClock,
   CalendarClock,
@@ -108,12 +109,7 @@ export function OverviewContent({ data }: { data?: OverviewData }) {
       </PageHeading>
       <div className="stats-grid">
         {stats.map(({ label, value, Icon, error, href }) => (
-          <Link
-            href={href}
-            transitionTypes={['workspace-navigation']}
-            className="panel stat summary-glass"
-            key={label}
-          >
+          <Link href={href} className="panel stat summary-glass" key={label}>
             <div className="stat-label">
               <span>{label}</span>
               <span className="stat-icon">
@@ -175,7 +171,7 @@ export function OverviewContent({ data }: { data?: OverviewData }) {
               {shipping.slice(0, WEEK_ROWS).map((item) => (
                 <tr key={item.id}>
                   <td>
-                    <Link
+                    <RecordLink
                       className="cell-leading"
                       href={`/work-orders/${item.id}`}
                     >
@@ -183,7 +179,7 @@ export function OverviewContent({ data }: { data?: OverviewData }) {
                         <CalendarDays size={16} />
                       </span>
                       <strong>{item.orderNumber}</strong>
-                    </Link>
+                    </RecordLink>
                   </td>
                   <td>{calendarDateLabel(item.shipDate!)}</td>
                   <td>{item.quantity}</td>
@@ -231,7 +227,7 @@ export function OverviewContent({ data }: { data?: OverviewData }) {
               {active?.data?.items.map((item) => (
                 <tr key={item.id}>
                   <td>
-                    <Link
+                    <RecordLink
                       className="cell-leading"
                       href={`/allocations/${item.id}`}
                     >
@@ -239,7 +235,7 @@ export function OverviewContent({ data }: { data?: OverviewData }) {
                         <Scissors size={16} />
                       </span>
                       <strong>{item.orderNumber}</strong>
-                    </Link>
+                    </RecordLink>
                   </td>
                   <td>{dateLabel(item.createdAt)}</td>
                   <td>
@@ -281,7 +277,7 @@ export function OverviewContent({ data }: { data?: OverviewData }) {
           ) : (
             <div>
               {receipts.data.items.map((item) => (
-                <Link
+                <RecordLink
                   href={`/stock-receipts/${item.id}`}
                   key={item.id}
                   className="arrival-row"
@@ -292,7 +288,7 @@ export function OverviewContent({ data }: { data?: OverviewData }) {
                       item.submittedAt ? dateLabel(item.submittedAt) : 'Draft'
                     }
                   />
-                </Link>
+                </RecordLink>
               ))}
             </div>
           )}

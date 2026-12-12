@@ -1,6 +1,6 @@
 'use client';
 import { ReceiptListLayout, useReceiptListFilter } from './list-page-layout';
-import Link from 'next/link';
+import { RecordLink } from '@/components/records/record-link';
 import { useQuery } from '@tanstack/react-query';
 import { PackagePlus } from 'lucide-react';
 import {
@@ -52,7 +52,10 @@ export function ReceiptListScreen() {
       {query.data?.items.map((item) => (
         <tr key={item.id}>
           <td>
-            <Link className="cell-leading" href={`/stock-receipts/${item.id}`}>
+            <RecordLink
+              className="cell-leading"
+              href={`/stock-receipts/${item.id}`}
+            >
               <span className="cell-icon">
                 <PackagePlus size={17} />
               </span>
@@ -62,7 +65,7 @@ export function ReceiptListScreen() {
                 </strong>
                 <small>{shortId(item.id)}</small>
               </span>
-            </Link>
+            </RecordLink>
           </td>
           <td>{dateLabel(item.submittedAt ?? item.updatedAt)}</td>
           <td>

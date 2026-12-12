@@ -57,7 +57,9 @@ export function breadcrumbTrail(
 export function Breadcrumbs({
   sections,
   title,
+  pendingSection,
 }: {
+  pendingSection?: string | null;
   sections: Section[];
   title: string | null;
 }) {
@@ -68,6 +70,12 @@ export function Breadcrumbs({
   useEffect(() => {
     if (pathname !== entry.current) navigated.current = true;
   }, [pathname]);
+  if (pendingSection)
+    return (
+      <span role="status" className="muted">
+        Opening {pendingSection}…
+      </span>
+    );
   const trail = breadcrumbTrail(pathname, sections, title);
   const parent = trail.findLast((crumb) => crumb.href)?.href;
   // A real link, so the unsaved-changes prompt sees the click first. History

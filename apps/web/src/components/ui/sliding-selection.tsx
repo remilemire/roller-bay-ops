@@ -25,11 +25,11 @@ export function SlidingSelection({
   useLayoutEffect(() => {
     const track = container.current!;
     const measure = () => {
-      const selected = track.querySelector<HTMLElement>(
+      const selected =
         selection === 'page'
-          ? 'a[aria-current="page"]'
-          : 'button[aria-pressed="true"]',
-      );
+          ? (track.querySelector<HTMLElement>('a[aria-busy="true"]') ??
+            track.querySelector<HTMLElement>('a[aria-current="page"]'))
+          : track.querySelector<HTMLElement>('button[aria-pressed="true"]');
       const next = selected
         ? {
             x: selected.offsetLeft,
