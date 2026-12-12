@@ -586,7 +586,9 @@ test('catalog editing normalizes color codes and retains thousandth-mm thickness
 }) => {
   const state = await mockApi(page);
   await page.goto('/fabric-catalog');
-  // Colors load once their material branch is opened.
+  await page
+    .getByRole('button', { name: 'Textile House manufacturer', exact: true })
+    .click();
   await page
     .getByRole('button', { name: 'Linen voile material', exact: true })
     .click();

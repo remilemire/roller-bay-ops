@@ -71,32 +71,36 @@ function showCatalog() {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
-  render(
-    <QueryClientProvider client={client}>
-      <CatalogScreen />
-    </QueryClientProvider>,
+  return render(<CatalogScreen />, {
+    wrapper: ({ children }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    ),
+  });
+}
+async function openManufacturer(user: ReturnType<typeof userEvent.setup>) {
+  await user.click(
+    await screen.findByRole('button', { name: 'Acme manufacturer' }),
   );
 }
-it('nests colors in their material and manufacturer, loading colors on expand', async () => {
+it('loads only manufacturers on entry and fetches each branch when opened', async () => {
   showCatalog();
   const user = userEvent.setup();
+  const manufacturerToggle = await screen.findByRole('button', {
+    name: 'Acme manufacturer',
+  });
+  expect(manufacturerToggle).toHaveAttribute('aria-expanded', 'false');
+  expect(listCatalog).toHaveBeenCalledTimes(1);
+  await user.click(manufacturerToggle);
   const materialToggle = await screen.findByRole('button', {
     name: 'Blackout material',
   });
   expect(materialToggle).toHaveAttribute('aria-expanded', 'false');
-  expect(listCatalog).not.toHaveBeenCalledWith(
-    'colors',
-    expect.anything(),
-    expect.anything(),
-    expect.anything(),
-    expect.anything(),
-  );
+  expect(listCatalog).toHaveBeenCalledTimes(2);
   await user.click(materialToggle);
   const leaf = await screen.findByText('AB-12');
   const materialBranch = materialToggle.closest('li')!;
-  const manufacturerBranch = screen
-    .getByRole('button', { name: 'Acme manufacturer' })
-    .closest('li')!;
+  expect(listCatalog).toHaveBeenCalledTimes(3);
+  const manufacturerBranch = manufacturerToggle.closest('li')!;
   expect(materialBranch).toContainElement(leaf);
   expect(manufacturerBranch).toContainElement(materialBranch);
   expect(listCatalog).toHaveBeenCalledWith(
@@ -117,6 +121,7 @@ it('nests colors in their material and manufacturer, loading colors on expand', 
 it('creates a color using the material where Add color was clicked', async () => {
   showCatalog();
   const user = userEvent.setup();
+  await openManufacturer(user);
   await user.click(
     await screen.findByRole('button', {
       name: 'Add color to Acme / Blackout',
@@ -144,6 +149,7 @@ it('shows rejected values beside the color code and thickness fields', async () 
   );
   showCatalog();
   const user = userEvent.setup();
+  await openManufacturer(user);
   await user.click(
     await screen.findByRole('button', {
       name: 'Add color to Acme / Blackout',
@@ -169,6 +175,7 @@ it('allows employees to browse the hierarchy without management controls', async
   state.canManage = false;
   showCatalog();
   const user = userEvent.setup();
+  await openManufacturer(user);
   await user.click(
     await screen.findByRole('button', { name: 'Blackout material' }),
   );
@@ -177,7 +184,7 @@ it('allows employees to browse the hierarchy without management controls', async
     screen.queryByRole('button', { name: /Add|Edit|Delete/ }),
   ).not.toBeInTheDocument();
 });
-it('searches every branch, opening a material found only by its colors', async () => {
+it('opens the unique manufacturer and material that match a color code', async () => {
   state.search = 'ab-1';
   showCatalog();
   expect(await screen.findByText('AB-12')).toBeVisible();
@@ -200,4 +207,108 @@ it('leaves a material closed when the search found it by name', async () => {
   expect(
     await screen.findByRole('button', { name: 'Blackout material' }),
   ).toHaveAttribute('aria-expanded', 'false');
+});
+
+it('loads another page of manufacturers without fetching their materials', async () => {
+  const manufacturers = Array.from({ length: 26 }, (_, i) => ({
+    ...manufacturer,
+    id: `manufacturer-${i}`,
+    name: `Supplier ${i + 1}`,
+  }));
+  vi.mocked(listCatalog).mockImplementation(async (_kind, _search, page) => ({
+    items: manufacturers.slice((page - 1) * 25, page * 25),
+    total: manufacturers.length,
+    page,
+    pageSize: 25,
+  }));
+  showCatalog();
+  const user = userEvent.setup();
+  await user.click(
+    await screen.findByRole('button', { name: 'Load more manufacturers' }),
+  );
+  expect(
+    await screen.findByRole('button', { name: 'Supplier 26 manufacturer' }),
+  ).toBeVisible();
+  expect(
+    screen.getByRole('button', { name: 'Supplier 1 manufacturer' }),
+  ).toBeVisible();
+  expect(
+    vi.mocked(listCatalog).mock.calls.map(([kind, , page]) => [kind, page]),
+  ).toEqual([
+    ['manufacturers', 1],
+    ['manufacturers', 2],
+  ]);
+});
+
+it('waits for the new search results before opening any matching branches', async () => {
+  state.search = 'ab-12';
+  const broad =
+    Promise.withResolvers<Awaited<ReturnType<typeof listCatalog>>>();
+  vi.mocked(listCatalog).mockImplementation(async (kind, search, page) => {
+    if (kind === 'manufacturers' && search === 'ab') return broad.promise;
+    return {
+      items: [
+        kind === 'manufacturers'
+          ? manufacturer
+          : kind === 'materials'
+            ? material
+            : color,
+      ],
+      total: 1,
+      page,
+      pageSize: 25,
+    };
+  });
+  const { rerender } = showCatalog();
+  await screen.findByText('AB-12');
+
+  state.search = 'ab';
+  rerender(<CatalogScreen />);
+  await waitFor(() =>
+    expect(listCatalog).toHaveBeenCalledWith(
+      'manufacturers',
+      'ab',
+      1,
+      expect.any(AbortSignal),
+      '',
+    ),
+  );
+  expect(
+    screen.getByRole('button', { name: 'Acme manufacturer' }),
+  ).toHaveAttribute('aria-expanded', 'false');
+  broad.resolve({
+    items: [
+      manufacturer,
+      { ...manufacturer, id: 'manufacturer-2', name: 'Contoso' },
+    ],
+    total: 2,
+    page: 1,
+    pageSize: 25,
+  });
+  await screen.findByRole('button', { name: 'Contoso manufacturer' });
+  expect(
+    vi.mocked(listCatalog).mock.calls.filter(([, search]) => search === 'ab'),
+  ).toHaveLength(1);
+});
+
+it('waits for a material choice when colors in several materials match', async () => {
+  state.search = 'ab-';
+  vi.mocked(listCatalog).mockImplementation(async (kind, _search, page) => {
+    const items =
+      kind === 'materials'
+        ? [material, { ...material, id: 'material-2', name: 'Voile' }]
+        : [kind === 'manufacturers' ? manufacturer : color];
+    return { items, total: items.length, page, pageSize: 25 };
+  });
+  showCatalog();
+  const user = userEvent.setup();
+  expect(
+    await screen.findByRole('button', { name: 'Voile material' }),
+  ).toHaveAttribute('aria-expanded', 'false');
+  const toggle = screen.getByRole('button', { name: 'Blackout material' });
+  expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  expect(listCatalog).toHaveBeenCalledTimes(2);
+  await user.click(toggle);
+  expect(await screen.findByText('AB-12')).toBeVisible();
+  expect(listCatalog).toHaveBeenCalledTimes(3);
 });
