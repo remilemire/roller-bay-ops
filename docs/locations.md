@@ -38,7 +38,7 @@ Creation returns 201; reads and updates return 200. All records include `id`, `s
 
 Lists return `{ items, total, page, pageSize }`. All support `search`, `page` (default 1), and `pageSize` (default 25, maximum 100). Search is a case-insensitive literal substring matched against the resource's own name or label, its ancestors', and its descendants': a zone matches through its sections and their levels, a section through its zone or its levels, and a level through its section or zone. Search also matches the combined address while ignoring spaces, slashes, and hyphens: `abc1`, `ABC 1`, and `ABC/1` match section `ABC`, level `1`, in any zone. Combined matches use one address, never parts from different siblings; `%`, `_`, and backslashes remain literal. Filters combine with AND. Sort order is `sortOrder`, then name/label, then ID; page data and totals use the same database snapshot.
 
-Deletion returns 204. Zones containing sections, sections containing locations, and locations referenced by stock items return 409. Duplicate names/labels return 409; missing records or parents return 404; invalid input returns 400. Storage failures return a generic 503.
+Deletion returns 204. A 409 identifies the record type blocking deletion. Zones can contain sections, and sections can contain levels. Stock items (including consumed or voided items) and receipt lines (including drafts) can still reference a level even when no stock is on hand. The level deletion dialog links to Fabric stock filtered to that level. Duplicate names/labels return 409; missing records or parents return 404; invalid input returns 400. Storage failures return a generic 503.
 
 `updatedAt` is maintained for API writes through Drizzle's update hook; direct SQL updates must set it explicitly.
 

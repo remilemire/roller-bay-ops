@@ -110,15 +110,32 @@ export async function lookupLocations(
   search: string,
   page: number,
   signal: AbortSignal,
+  kind: LocationKind = 'levels',
 ) {
-  const data = await listLocations('levels', search, page, signal);
+  const data = await listLocations(kind, search, page, signal);
   return {
     total: data.total,
     items: data.items.map((i) => ({
       id: i.id,
-      label: `${i.parent} / ${i.name}`,
+      label: i.parent ? `${i.parent} / ${i.name}` : i.name,
     })),
   };
+}
+
+export async function locationAddress(
+  kind: LocationKind,
+  id: string,
+  signal: AbortSignal,
+) {
+  const url = `${path(kind)}/${id}`;
+  if (kind === 'zones')
+    return (await api(url, s.locationZoneSchema, { signal })).name;
+  if (kind === 'sections') {
+    const section = await api(url, s.locationSectionSchema, { signal });
+    return `${section.zoneName} / ${section.label}`;
+  }
+  const level = await api(url, s.locationSchema, { signal });
+  return `${level.zoneName} / ${level.sectionLabel} / ${level.label}`;
 }
 
 export const moveLocation = (

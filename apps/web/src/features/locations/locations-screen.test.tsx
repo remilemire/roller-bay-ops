@@ -3,7 +3,7 @@ import { render, screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { LocationsScreen } from './locations-screen';
-import { listLocations, saveLocation } from './locations.api';
+import { deleteLocation, listLocations, saveLocation } from './locations.api';
 import { ApiError } from '@/lib/api';
 
 const state = vi.hoisted(() => ({ canManage: true, search: '' }));
@@ -19,6 +19,7 @@ vi.mock('./locations.api', async (original) => ({
   ...(await original<typeof import('./locations.api')>()),
   listLocations: vi.fn(),
   saveLocation: vi.fn(),
+  deleteLocation: vi.fn(),
 }));
 const zone = {
   id: 'zone-1',
@@ -275,4 +276,29 @@ it('waits for new matches before opening branches when search changes', async ()
     await screen.findByRole('button', { name: 'Warehouse zone' }),
   ).toHaveAttribute('aria-expanded', 'false');
   expect(screen.queryByText('Top')).not.toBeInTheDocument();
+});
+
+it('links a blocked level deletion to stock filtered by the exact level', async () => {
+  vi.mocked(deleteLocation).mockRejectedValueOnce(
+    new ApiError(409, 'Stock still references this level.'),
+  );
+  showLocations();
+  const user = userEvent.setup();
+  await openSection(user);
+  await user.click(
+    await screen.findByRole('button', {
+      name: 'Delete level Warehouse / A / Top',
+    }),
+  );
+  const dialog = within(screen.getByRole('dialog'));
+  await user.click(dialog.getByRole('button', { name: 'Delete' }));
+  expect(await dialog.findByRole('alert')).toHaveTextContent(
+    'Stock still references this level.',
+  );
+  expect(
+    dialog.getByRole('link', { name: 'View stock at this level' }),
+  ).toHaveAttribute(
+    'href',
+    `/stock-items?state=on-hand&locationId=${level.id}`,
+  );
 });

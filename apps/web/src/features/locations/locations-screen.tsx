@@ -2,6 +2,7 @@
 import { LocationsLayout, singular, treeIcons } from './locations-layout';
 import { TreeLoading } from '@/components/ui/tree-loading';
 import { useId, useState } from 'react';
+import Link from 'next/link';
 import {
   DndContext,
   closestCenter,
@@ -152,6 +153,14 @@ export function LocationsScreen() {
         description="Records in use cannot be deleted."
       >
         {remove.error && <ErrorNotice error={remove.error} />}
+        {deleting?.kind === 'levels' && !remove.isPending && (
+          <Link
+            className="text-link"
+            href={`/stock-items?state=on-hand&locationId=${deleting.row.id}`}
+          >
+            View stock at this level
+          </Link>
+        )}
         <div className="form-actions">
           <Button
             variant="outline"

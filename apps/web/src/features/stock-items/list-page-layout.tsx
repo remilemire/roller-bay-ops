@@ -10,7 +10,8 @@ import { SegmentedControl } from '@/components/ui/segmented-control';
 import { useCanManage } from '@/features/auth';
 import { useListParams } from '@/lib/use-list-params';
 import { useRememberedParam } from '@/lib/use-remembered-param';
-import { Layers3, Plus } from 'lucide-react';
+import { Layers3, MapPin, Plus } from 'lucide-react';
+import { StockLocationFilter } from './stock-location-filter';
 
 const layout = {
   title: 'Fabric stock',
@@ -69,6 +70,14 @@ export function StockListLayout({
         onSearch={(search) => params.set({ search })}
         placeholder={layout.searchPlaceholder}
       >
+        {results.pending === undefined ? (
+          <Button variant="outline" disabled>
+            <MapPin size={16} />
+            All locations
+          </Button>
+        ) : (
+          <StockLocationFilter />
+        )}
         <SegmentedControl
           label="Stock status"
           value={state ?? ''}
