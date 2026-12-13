@@ -70,10 +70,11 @@ export function RecordValues({
   referenceLabels?: Record<string, string>;
   units: MeasurementUnits;
 }) {
+  const blind = section === 'requirements' || section === 'recuts';
   const measurement =
-    section === 'requirements' && field === 'widthMm'
+    blind && field === 'widthMm'
       ? 'blindWidth'
-      : section === 'requirements' && field === 'lengthMm'
+      : blind && field === 'lengthMm'
         ? 'finishedDrop'
         : section === 'cuts' && field === 'lengthMm'
           ? 'cutLength'
