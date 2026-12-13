@@ -894,12 +894,6 @@ td small {
 tbody:not([aria-hidden='true']) tr:hover {
   background: var(--inset-background);
 }
-.stock-added > td {
-  background: color-mix(in srgb, var(--primary) 16%, transparent);
-}
-.stock-added > td:first-child {
-  box-shadow: inset 3px 0 var(--primary);
-}
 td strong {
   font-weight: 600;
 }

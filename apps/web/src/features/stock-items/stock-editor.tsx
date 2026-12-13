@@ -13,7 +13,6 @@ import { lookupLocations, locationsKey } from '@/features/locations';
 import { useMeasurementUnits } from '@/features/users';
 import { fieldSuffix, fieldValue, measurementHelp } from '@/lib/measurements';
 import type { ErrorIssue } from '@roller-bay/shared/errors';
-import type { StockItem } from '@roller-bay/shared/stock-items';
 import { issuePath } from '@/lib/errors';
 import { showFieldIssues } from '@/lib/field-issues';
 import { saveStock, stockKey } from './stock-items.api';
@@ -29,11 +28,7 @@ const BODY_FIELDS = {
 } as const;
 const fieldName = (issue: ErrorIssue) =>
   BODY_FIELDS[issuePath(issue) as keyof typeof BODY_FIELDS] ?? null;
-export function StockEditor({
-  close,
-}: {
-  close: (created?: StockItem) => void | Promise<void>;
-}) {
+export function StockEditor({ close }: { close: () => void }) {
   // Pin the units this form opened with: a session refetch must not relabel
   // or reinterpret dirty input.
   const liveUnits = useMeasurementUnits();
@@ -89,13 +84,13 @@ export function StockEditor({
       });
     },
     onError: (error) => showFieldIssues(form, error, fieldName),
-    onSuccess: async (created) => {
+    onSuccess: async () => {
       await Promise.all([
         client.invalidateQueries({ queryKey: stockKey }),
         client.invalidateQueries({ queryKey: ['allocations'] }),
         client.invalidateQueries({ queryKey: ['stock-receipts'] }),
       ]);
-      await close(created);
+      close();
     },
   });
   return (
@@ -208,7 +203,7 @@ export function StockEditor({
           <Button
             type="button"
             variant="outline"
-            onClick={() => close()}
+            onClick={close}
             disabled={mutation.isPending}
           >
             Cancel
