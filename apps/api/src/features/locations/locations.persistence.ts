@@ -4,6 +4,21 @@ import {
   LocationReferenceNotFoundError,
 } from './locations.errors.js';
 
+function deletionConflict(constraint: unknown) {
+  switch (constraint) {
+    case 'location_sections_zone_id_location_zones_id_fk':
+      return 'This zone still contains sections. Delete the sections first.';
+    case 'locations_section_id_location_sections_id_fk':
+      return 'This section still contains levels. Delete the levels first.';
+    case 'fabric_stock_items_location_id_locations_id_fk':
+      return 'Stock still references this level. Check Fabric stock by location, including consumed and voided items.';
+    case 'stock_receipt_items_location_id_locations_id_fk':
+      return 'A stock receipt still references this level. Check draft and submitted receipts.';
+    default:
+      return 'Another record still uses this location.';
+  }
+}
+
 // Keep driver codes and Drizzle's error wrappers inside the persistence layer.
 export async function locationsQuery<T>(
   operation: () => Promise<T>,
@@ -41,12 +56,16 @@ export async function locationsQuery<T>(
               cause: error,
             },
           );
+        // PostgreSQL 18 reports ON DELETE RESTRICT as 23001. Earlier versions
+        // use the general foreign-key violation code, 23503.
+        if (deleting && (cause.code === '23503' || cause.code === '23001'))
+          throw new LocationInUseError(
+            deletionConflict(
+              'constraint' in cause ? cause.constraint : undefined,
+            ),
+            { cause: error },
+          );
         if (cause.code === '23503') {
-          if (deleting)
-            throw new LocationInUseError(
-              'This location record is still referenced.',
-              { cause: error },
-            );
           throw new LocationReferenceNotFoundError(
             'The referenced location record does not exist.',
             { cause: error },

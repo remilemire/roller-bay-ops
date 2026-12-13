@@ -67,3 +67,30 @@ test('locations driver errors map to conflict, missing reference, or unavailable
     ServiceUnavailableException,
   );
 });
+
+test('restricted deletes identify the blocking records on PostgreSQL 17 and 18', async () => {
+  const blockers = [
+    ['location_sections_zone_id_location_zones_id_fk', /contains sections/],
+    ['locations_section_id_location_sections_id_fk', /contains levels/],
+    ['fabric_stock_items_location_id_locations_id_fk', /Fabric stock/],
+    ['stock_receipt_items_location_id_locations_id_fk', /stock receipt/],
+    ['unknown_constraint', /Another record/],
+  ] as const;
+  for (const code of ['23503', '23001']) {
+    for (const [constraint, message] of blockers) {
+      await assert.rejects(
+        locationsOperation(() =>
+          locationsQuery(async () => {
+            throw new Error('delete query', { cause: { code, constraint } });
+          }, true),
+        ),
+        (error: unknown) => {
+          assert.ok(error instanceof ConflictException);
+          assert.match(error.message, message);
+          assert.ok(!error.message.includes(constraint));
+          return true;
+        },
+      );
+    }
+  }
+});
