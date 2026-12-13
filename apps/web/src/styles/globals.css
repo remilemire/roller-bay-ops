@@ -894,6 +894,27 @@ td small {
 tbody:not([aria-hidden='true']) tr:hover {
   background: var(--inset-background);
 }
+.stock-added {
+  background-color: color-mix(in srgb, var(--primary) 10%, transparent);
+}
+.stock-added .cell-icon {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .stock-added {
+    animation: stock-confirmation 3.5s ease-out forwards;
+  }
+  @keyframes stock-confirmation {
+    0%,
+    42% {
+      background-color: color-mix(in srgb, var(--primary) 12%, transparent);
+    }
+    100% {
+      background-color: transparent;
+    }
+  }
+}
 td strong {
   font-weight: 600;
 }
@@ -958,6 +979,91 @@ td strong {
   min-width: 260px;
   max-width: 440px;
   flex: 1;
+}
+.stock-toolbar {
+  justify-content: flex-start;
+  gap: 10px;
+}
+.stock-toolbar .tabs {
+  margin-inline-start: auto;
+}
+.lookup-filter {
+  position: relative;
+  flex: 0 1 212px;
+  min-width: 164px;
+}
+.lookup-filter .combobox .input {
+  padding-inline: 34px;
+  text-overflow: ellipsis;
+}
+.lookup-filter .lookup-icon,
+.lookup-filter .lookup-chevron {
+  position: absolute;
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+  color: var(--muted);
+  pointer-events: none;
+}
+.lookup-filter .lookup-icon {
+  inset-inline-start: 12px;
+}
+.lookup-filter .lookup-chevron {
+  inset-inline-end: 12px;
+}
+.lookup-filter .input[aria-expanded='false']::placeholder {
+  color: var(--foreground);
+  opacity: 1;
+}
+.lookup-menu {
+  position: absolute;
+  z-index: 10;
+  top: calc(100% + 6px);
+  inset-inline-end: 0;
+  width: max(100%, 310px);
+  max-width: calc(100vw - 72px);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--control-radius);
+  box-shadow: var(--shadow);
+}
+.lookup-menu .combobox-list {
+  border: 0;
+  box-shadow: none;
+  max-height: min(320px, 50vh);
+}
+.lookup-menu .combobox-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  overflow-wrap: anywhere;
+  min-height: var(--control-compact-height);
+}
+.lookup-menu .combobox-list small {
+  flex: none;
+  color: var(--muted);
+  font-size: 10px;
+}
+.lookup-menu > small,
+.lookup-menu > .lookup-error {
+  display: block;
+  padding: 8px 14px 12px;
+}
+@media (max-width: 850px) {
+  .stock-toolbar .lookup-filter {
+    flex: 1 1 180px;
+  }
+  .stock-toolbar .tabs {
+    margin-inline-start: 0;
+  }
+}
+@media (max-width: 600px) {
+  .stock-toolbar .lookup-filter {
+    flex-basis: 100%;
+  }
+  .lookup-menu {
+    max-width: 100%;
+  }
 }
 .input {
   color: var(--foreground);

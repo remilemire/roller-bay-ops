@@ -5,12 +5,13 @@ import {
   RecordTablePanel,
   type TableResults,
 } from '@/components/ui/record-table';
-import { SearchToolbar } from '@/components/ui/search-toolbar';
+import { SearchForm } from '@/components/ui/search-toolbar';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { useCanManage } from '@/features/auth';
 import { useListParams } from '@/lib/use-list-params';
 import { useRememberedParam } from '@/lib/use-remembered-param';
 import { Layers3, Plus } from 'lucide-react';
+import { StockLocationFilter } from './stock-location-filter';
 
 const layout = {
   title: 'Fabric stock',
@@ -63,19 +64,23 @@ export function StockListLayout({
           </Button>
         )}
       </PageHeading>
-      <SearchToolbar
+      <div
+        className="toolbar stock-toolbar"
         inert={results.pending === undefined}
-        search={params.search}
-        onSearch={(search) => params.set({ search })}
-        placeholder={layout.searchPlaceholder}
       >
+        <SearchForm
+          search={params.search}
+          onSearch={(search) => params.set({ search })}
+          placeholder={layout.searchPlaceholder}
+        />
+        <StockLocationFilter inert={results.pending === undefined} />
         <SegmentedControl
           label="Stock status"
           value={state ?? ''}
           options={layout.tabs}
           onChange={(value) => params.set({ state: value })}
         />
-      </SearchToolbar>
+      </div>
       <RecordTablePanel table={layout.table} {...results} />
     </>
   );
