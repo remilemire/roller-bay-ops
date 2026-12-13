@@ -894,26 +894,15 @@ td small {
 tbody:not([aria-hidden='true']) tr:hover {
   background: var(--inset-background);
 }
-.stock-added {
-  background-color: color-mix(in srgb, var(--primary) 10%, transparent);
+.stock-added > td {
+  background: color-mix(in srgb, var(--primary) 16%, transparent);
+}
+.stock-added > td:first-child {
+  box-shadow: inset 3px 0 var(--primary);
 }
 .stock-added .cell-icon {
-  background: var(--primary);
-  color: var(--primary-foreground);
-}
-@media (prefers-reduced-motion: no-preference) {
-  .stock-added {
-    animation: stock-confirmation 3.5s ease-out forwards;
-  }
-  @keyframes stock-confirmation {
-    0%,
-    42% {
-      background-color: color-mix(in srgb, var(--primary) 12%, transparent);
-    }
-    100% {
-      background-color: transparent;
-    }
-  }
+  background: transparent;
+  box-shadow: none;
 }
 td strong {
   font-weight: 600;

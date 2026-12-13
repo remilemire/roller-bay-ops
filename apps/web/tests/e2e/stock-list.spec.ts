@@ -44,7 +44,7 @@ test('the location dropdown leaves the stock table in place', async ({
   await expect(list).toBeHidden();
 });
 
-test('saving opening stock reveals the row in context without writing its ID into search', async ({
+test('saving opening stock pins the row until refresh without changing search to its ID', async ({
   page,
 }) => {
   await mockApi(page);
@@ -76,11 +76,19 @@ test('saving opening stock reveals the row in context without writing its ID int
   await dialog.getByRole('option', { name: /Warehouse/ }).click();
   await dialog.getByRole('button', { name: 'Save stock item' }).click();
   const saved = page.getByRole('row', { name: /33333333/ });
-  await expect(saved.getByRole('link')).toBeFocused();
+  const rowsInTable = page.locator('tbody tr');
+  await expect(rowsInTable.first()).toContainText('33333333');
+  await expect(rowsInTable).toHaveCount(23);
+  await expect(saved.getByRole('link')).not.toBeFocused();
+  await expect(saved.locator('.cell-icon')).toHaveCSS('box-shadow', 'none');
+  await expect(saved.locator('td').first()).toHaveCSS('box-shadow', /inset/);
   await expect(saved).toBeInViewport({ ratio: 0.9 });
   await expect(saved).toContainText('Just added');
   await expect(page.getByRole('searchbox')).toHaveValue('');
   await expect(page).not.toHaveURL(/search=/);
   await expect(saved).not.toContainText('Just added', { timeout: 6000 });
-  await expect(saved).toBeVisible();
+  await expect(rowsInTable.first()).toContainText('33333333');
+  await page.reload();
+  await expect(rowsInTable.last()).toContainText('33333333');
+  await expect(rowsInTable.first()).toContainText('00000000');
 });

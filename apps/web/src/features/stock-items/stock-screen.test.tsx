@@ -1,8 +1,9 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ids, stock, user, timestamp } from '../../../tests/fixtures';
+import { stockKey } from './stock-items.api';
 import { StockScreen } from './stock-screen';
 
 const route = vi.hoisted(() => ({ search: '', push: vi.fn() }));
@@ -57,18 +58,19 @@ afterEach(() => {
 
 it.each([
   ['state=on-hand&search=C1', 1, 'state=on-hand&search=C1'],
-  ['state=on-hand', 2, '?state=on-hand&page=2'],
+  ['state=on-hand', 2, 'state=on-hand'],
+  ['state=on-hand&page=2', 3, 'state=on-hand&page=2'],
   [
     'state=on-hand&search=C1&zoneId=' + ids.zone,
     2,
-    '?state=on-hand&search=C1&zoneId=' + ids.zone + '&page=2',
+    'state=on-hand&search=C1&zoneId=' + ids.zone,
   ],
-  ['state=on-hand&search=other', 2, '?state=on-hand&page=2'],
+  ['state=on-hand&search=other', 2, '?state=on-hand'],
   ['state=on-hand&search=other', 0, 'state=on-hand&search=other'],
   ['state=on-hand&locationId=' + ids.user, 1, '?state=on-hand'],
   ['state=consumed&search=other&page=2', 1, '?state=on-hand'],
 ])(
-  'locates opening stock from %s (page %i, or 0 for a failed read)',
+  'pins opening stock from %s until refresh (server page %i, or 0 for a failed read)',
   async (start, target, destination) => {
     route.search = start;
     const scroll = vi.fn();
@@ -154,13 +156,27 @@ it.each([
     );
     expect(route.search).toBe(destination);
     const link = screen.getByRole('link', { name: /33333333/ });
-    expect(link).toHaveFocus();
+    expect(link).not.toHaveFocus();
+    expect(screen.getAllByRole('row')[1]).toBe(link.closest('tr'));
     expect(link).toHaveTextContent('Just added');
     expect(scroll.mock.contexts[0]).toBe(link.closest('tr'));
     expect(link.closest('tr')).toHaveClass('stock-added');
     expect(screen.getByRole('row', { name: /DDDDDDDD/ })).not.toHaveClass(
       'stock-added',
     );
+    // A successful refresh restores the server page even when TanStack
+    // reuses the same data object because the response is unchanged.
+    await act(() => client.invalidateQueries({ queryKey: stockKey }));
+    await waitFor(() =>
+      expect(screen.getAllByRole('row')[1]).toHaveTextContent('DDDDDDDD'),
+    );
+    const currentPage = Number(
+      new URLSearchParams(destination).get('page') ?? 1,
+    );
+    expect(screen.getAllByRole('row')).toHaveLength(
+      target === currentPage ? 3 : 2,
+    );
+    expect(screen.queryByText('Just added')).not.toBeInTheDocument();
   },
 );
 
