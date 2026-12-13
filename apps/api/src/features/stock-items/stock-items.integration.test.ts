@@ -244,6 +244,7 @@ test('stock items integration', { timeout: 60_000 }, async (t) => {
         radialDepthMm: 10,
         tubeOuterDiameterMm: 50,
       });
+      assert.equal(measured.initialLengthMm, 10000);
       assert.equal(measured.measurementThicknessMm, 0.5);
       assert.equal(measured.remainingLengthMm, 3769.911);
       const other = await create({
@@ -451,6 +452,56 @@ test('stock items integration', { timeout: 60_000 }, async (t) => {
       // Voiding retains stock and its references; catalog and storage records remain protected.
       await remove(`/api/locations/${location.id}`).expect(409);
       await remove(`/api/fabric-catalog/colors/${color.id}`).expect(409);
+    },
+  );
+
+  await t.test(
+    'opening stock can use its first measurement as its initial length',
+    async () => {
+      await role('admin');
+      const { color, location } = await fixtures.createColorAndLocation();
+      const input = {
+        fabricColorId: color,
+        locationId: location,
+        widthMm: 2000,
+        isUsed: true,
+        radialDepthMm: 10,
+        tubeOuterDiameterMm: 50,
+      };
+      for (const invalid of [
+        { radialDepthMm: undefined },
+        { tubeOuterDiameterMm: undefined },
+        { radialDepthMm: 0 },
+        { radialDepthMm: 0.001, tubeOuterDiameterMm: 0.001 },
+        { initialLengthMm: 0 },
+        {
+          isUsed: false,
+          radialDepthMm: undefined,
+          tubeOuterDiameterMm: undefined,
+        },
+        {
+          isRemnant: true,
+          explicitLengthMm: 100,
+          radialDepthMm: undefined,
+          tubeOuterDiameterMm: undefined,
+        },
+      ])
+        await post(path, { ...input, ...invalid }).expect(400);
+      const item = stockItemSchema.parse(
+        (await post(path, input).expect(201)).body,
+      );
+      assert.equal(item.measurementThicknessMm, 0.5);
+      assert.equal(item.initialLengthMm, 3769.911);
+      assert.equal(item.remainingLengthMm, item.initialLengthMm);
+      await correct(item.id, { radialDepthMm: 5 });
+      const updated = await read(item.id);
+      assert.equal(updated.initialLengthMm, item.initialLengthMm);
+      assert.ok(updated.remainingLengthMm < updated.initialLengthMm);
+      await correct(item.id, { radialDepthMm: null });
+      assert.equal(
+        (await read(item.id)).remainingLengthMm,
+        item.initialLengthMm,
+      );
     },
   );
 });

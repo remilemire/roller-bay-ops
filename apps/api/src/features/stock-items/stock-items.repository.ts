@@ -26,7 +26,7 @@ import {
   locationZones,
 } from '../locations/tables.js';
 import { stockItemsQuery } from './stock-items.persistence.js';
-import { stockItems } from './stock-items.table.js';
+import { measuredRollLength, stockItems } from './stock-items.table.js';
 export type StockItemRecord = typeof stockItems.$inferSelect;
 export type StockItemWrite = Omit<
   typeof stockItems.$inferInsert,
@@ -167,6 +167,24 @@ export class StockItemsRepository {
       .from(fabricColors)
       .where(eq(fabricColors.id, id));
     return row;
+  }
+  async openingMeasurement(
+    colorId: string,
+    depthMm: number,
+    tubeDiameterMm: number,
+  ) {
+    const [measurement] = await this.db
+      .select({
+        thicknessMm: fabricColors.thicknessMm,
+        lengthMm: measuredRollLength(
+          sql`${depthMm.toFixed(3)}::numeric`,
+          sql`${tubeDiameterMm.toFixed(3)}::numeric`,
+          fabricColors.thicknessMm,
+        ),
+      })
+      .from(fabricColors)
+      .where(eq(fabricColors.id, colorId));
+    return measurement;
   }
   async create(input: StockItemWrite) {
     const [row] = await this.db

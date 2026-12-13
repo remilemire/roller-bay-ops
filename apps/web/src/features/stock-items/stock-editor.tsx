@@ -49,6 +49,10 @@ export function StockEditor({ close }: { close: () => void }) {
     ...form.getValues(),
     ...useWatch({ control: form.control }),
   };
+  const canCalculateLength =
+    values.kind === 'used' &&
+    (fieldValue(units, 'radialDepth', values.depth) ?? 0) > 0 &&
+    (fieldValue(units, 'tubeDiameter', values.tube) ?? 0) > 0;
   const client = useQueryClient();
   const { errors } = form.formState;
   const set = (name: keyof typeof errors & keyof typeof values, v: string) => {
@@ -60,7 +64,8 @@ export function StockEditor({ close }: { close: () => void }) {
       const measurements = {
         locationId: v.locationId,
         widthMm: fieldValue(units, 'rollWidth', v.width),
-        initialLengthMm: fieldValue(units, 'rollLength', v.initialLength),
+        initialLengthMm:
+          fieldValue(units, 'rollLength', v.initialLength) ?? undefined,
         isUsed: v.kind !== 'new',
         explicitLengthMm:
           v.kind === 'remnant'
@@ -138,7 +143,13 @@ export function StockEditor({ close }: { close: () => void }) {
               value={values.initialLength}
               onChange={(v) => set('initialLength', v)}
               error={errors.initialLength?.message}
-              required
+              required={!canCalculateLength}
+              optional={canCalculateLength}
+              hint={
+                values.kind === 'used'
+                  ? 'Leave blank to calculate from radial depth and tube diameter.'
+                  : undefined
+              }
             />
             {values.kind === 'remnant' && (
               <MeasurementField

@@ -1,4 +1,4 @@
-import { sql, type SQL } from 'drizzle-orm';
+import { sql, type SQL, type SQLWrapper } from 'drizzle-orm';
 import {
   boolean,
   check,
@@ -13,6 +13,21 @@ import {
 import { fabricColors } from '../fabric-catalog/tables.js';
 import { locations } from '../locations/tables.js';
 import { stockReceiptItems } from '../stock-receipts/tables.js';
+
+// Use the same numeric arithmetic and rounding for the opening estimate and
+// the generated balance. Winding cross-section area / thickness gives length.
+export function measuredRollLength(
+  depth: SQLWrapper,
+  tube: SQLWrapper,
+  thickness: SQLWrapper,
+): SQL<string> {
+  return sql<string>`round(
+              pi()::numeric * ${depth}
+              * (${tube} + ${depth})
+              / nullif(${thickness}, 0),
+              3
+            )`;
+}
 
 export const stockItems = pgTable(
   'fabric_stock_items',
@@ -44,8 +59,6 @@ export const stockItems = pgTable(
       precision: 10,
       scale: 3,
     }),
-    // Winding cross-section area / fabric thickness gives length. For radial
-    // depth d and tube diameter D, the area simplifies to pi * d * (D + d).
     remainingLengthMm: numeric('remaining_length_mm', {
       precision: 12,
       scale: 3,
@@ -55,12 +68,7 @@ export const stockItems = pgTable(
           WHEN ${stockItems.voidedAt} IS NOT NULL OR ${stockItems.consumedAt} IS NOT NULL THEN 0::numeric
           WHEN ${stockItems.isRemnant} THEN ${stockItems.explicitLengthMm}
           WHEN ${stockItems.radialDepthMm} IS NOT NULL THEN
-            round(
-              pi()::numeric * ${stockItems.radialDepthMm}
-              * (${stockItems.tubeOuterDiameterMm} + ${stockItems.radialDepthMm})
-              / nullif(${stockItems.measurementThicknessMm}, 0),
-              3
-            )
+            ${measuredRollLength(stockItems.radialDepthMm, stockItems.tubeOuterDiameterMm, stockItems.measurementThicknessMm)}
           ELSE ${stockItems.initialLengthMm}
         END`,
       )
