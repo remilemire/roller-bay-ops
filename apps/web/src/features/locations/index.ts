@@ -1,1 +1,6 @@
-export { locationsKey, lookupLocations } from './locations.api';
+export {
+  locationAddress,
+  locationsKey,
+  lookupLocations,
+  type LocationKind,
+} from './locations.api';

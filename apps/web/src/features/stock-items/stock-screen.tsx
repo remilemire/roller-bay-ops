@@ -17,13 +17,16 @@ import { fieldLabel } from '@/lib/measurements';
 import { useMeasurementUnits } from '@/features/users';
 import { stockList } from './stock-items.api';
 import { StockEditor } from './stock-editor';
+import { allLocations, stockLocationFilter } from './stock-location-filter';
 
 export function StockScreen() {
   const params = useListParams();
   const units = useMeasurementUnits();
   const state = useStockListFilter();
   const client = useQueryClient();
+  const location = stockLocationFilter(params);
   const filters = {
+    ...(location && { [location.key]: location.id }),
     search: params.search,
     page: params.page,
     isConsumed: state === 'consumed',
@@ -35,7 +38,9 @@ export function StockScreen() {
   const query = useQuery({
     ...list,
     enabled: !!state,
-    ...keepRowsInView(state),
+    ...keepRowsInView(
+      location ? `${state}:${location.key}:${location.id}` : state,
+    ),
   });
   const [adding, setAdding] = useState(false);
   const [createdId, setCreatedId] = useState<string>();
@@ -80,6 +85,7 @@ export function StockScreen() {
     params.set({
       state: keepRemnants ? 'remnant' : 'on-hand',
       search: created.id,
+      ...(location && created[location.key] !== location.id && allLocations),
     });
   }
 
@@ -104,7 +110,9 @@ export function StockScreen() {
             />
           ) : !query.isPending && !query.data.items.length ? (
             <Empty title="No fabric found">
-              Try another search, or receive your first delivery.
+              {location
+                ? 'Try another location or clear the location filter.'
+                : 'Try another search, or receive your first delivery.'}
             </Empty>
           ) : null
         }
