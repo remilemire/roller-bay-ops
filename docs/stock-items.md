@@ -17,7 +17,7 @@ All reads require an active signed-in user. Creation, correction, and voiding re
 
 ## Create and update
 
-Creation requires `fabricColorId`, `widthMm`, `initialLengthMm`, and `locationId`. `isRemnant` and `isUsed` default to false. Optional `sourceStockItemId`, `consumedAt`, and measurement inputs default to null. A retained remnant requires `isRemnant: true` and `explicitLengthMm`. Its optional source must exist and have the same fabric color; source records may already be consumed.
+Creation requires `fabricColorId`, `widthMm`, and `locationId`. A used roll with positive `radialDepthMm` and `tubeOuterDiameterMm` may omit `initialLengthMm`. All other items require it. `isRemnant` and `isUsed` default to false. Optional `sourceStockItemId`, `consumedAt`, and measurement inputs default to null. A retained remnant requires `isRemnant: true` and `explicitLengthMm`. Its optional source must exist and have the same fabric color; source records may already be consumed.
 
 ```json
 {
@@ -57,7 +57,7 @@ Missing items or referenced records return 404. Unauthenticated requests return 
 
 ## Current scope and verification
 
-Existing stock can be registered through the admin create endpoint without knowing its first-use date. Register an existing used roll with `isUsed: true`, its tube diameter, current radial depth, and location. For opening inventory, `initialLengthMm` is the length at registration, which can be the calculated current length; it need not represent an unknown original purchase length. The API still requires that value explicitly. Register existing remnants with their current explicit length and location; their source reference can remain null if unknown.
+Existing stock can be registered through the admin create endpoint without knowing its first-use date. Register an existing used roll with `isUsed: true`, its tube diameter, current radial depth, and location. If you omit `initialLengthMm`, the API saves the [calculated roll length](roll-measurement.md) at registration using the same thickness snapshot and rounding as the measured balance. The result must be positive after rounding to 0.001 mm. A supplied initial length takes precedence. Later measurements change the balance and leave this initial length intact. Register existing remnants with their current explicit length and location; their source reference can remain null if unknown.
 
 All stock writes now record audit history and advance an integer revision. Current-stock corrections require the expected revision, a reason and an idempotency key. They report active orders requiring replanning. Independently registering a remnant does not subtract its dimensions from its source; cutting completion coordinates those changes. See [correction behavior](corrections-and-audit.md).
 

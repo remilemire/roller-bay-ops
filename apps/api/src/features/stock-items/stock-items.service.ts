@@ -10,9 +10,10 @@ import type {
   StockEffect,
 } from '@roller-bay/shared/stock-items';
 import {
-  createStockItemSchema,
+  stockItemInputSchema,
   stockItemSchema,
   type CreateStockItem,
+  type StockItemInput,
   type StockItemQuery,
 } from '@roller-bay/shared/stock-items';
 import type { UnitOfWorkContext } from '../../unit-of-work/unit-of-work-context.js';
@@ -84,12 +85,26 @@ export class StockItemsService {
               'A remnant must have the same fabric color as its source.',
             );
         }
-        const values = this.toWrite(input);
-        if (input.radialDepthMm !== null)
-          values.measurementThicknessMm = await this.thickness(
-            context.stockItems,
+        let initialLengthMm = input.initialLengthMm;
+        let thicknessMm: string | null = null;
+        if (
+          input.radialDepthMm !== null &&
+          input.tubeOuterDiameterMm !== null
+        ) {
+          const measurement = await context.stockItems.openingMeasurement(
             input.fabricColorId,
+            input.radialDepthMm,
+            input.tubeOuterDiameterMm,
           );
+          if (!measurement)
+            throw new NotFoundException('Fabric color not found.');
+          thicknessMm = measurement.thicknessMm;
+          initialLengthMm ??= Number(measurement.lengthMm);
+        }
+        if (initialLengthMm === undefined || initialLengthMm <= 0)
+          throw new BadRequestException('Initial length must be positive.');
+        const values = this.toWrite({ ...input, initialLengthMm });
+        values.measurementThicknessMm = thicknessMm;
         const id = await context.stockItems.create(values);
         const created = (await context.stockItems.findById(id))!;
         await this.audit.record(
@@ -134,7 +149,7 @@ export class StockItemsService {
           throw new ConflictException(
             'Stock changed; refresh before correcting.',
           );
-        const result = createStockItemSchema.safeParse({
+        const result = stockItemInputSchema.safeParse({
           ...this.toInput(current),
           ...input,
         });
@@ -212,7 +227,7 @@ export class StockItemsService {
           throw new BadRequestException(
             'Roll quantities must be positive integers.',
           );
-        const input = createStockItemSchema.parse({
+        const input = stockItemInputSchema.parse({
           fabricColorId: line.fabricColorId,
           widthMm: line.widthMm,
           initialLengthMm: line.initialLengthMm,
@@ -362,7 +377,7 @@ export class StockItemsService {
     if (!color) throw new NotFoundException('Fabric color not found.');
     return color.thicknessMm;
   }
-  private toInput(row: StockItemRecord): CreateStockItem {
+  private toInput(row: StockItemRecord): StockItemInput {
     return {
       fabricColorId: row.fabricColorId,
       isRemnant: row.isRemnant,
@@ -377,7 +392,7 @@ export class StockItemsService {
       consumedAt: row.consumedAt?.toISOString() ?? null,
     };
   }
-  private toWrite(input: CreateStockItem): StockItemWrite {
+  private toWrite(input: StockItemInput): StockItemWrite {
     return {
       ...input,
       widthMm: input.widthMm.toFixed(3),

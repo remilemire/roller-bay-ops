@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
-  createStockItemSchema,
+  stockItemInputSchema,
   type StockCuttingOutcome,
   type StockSnapshot,
 } from '@roller-bay/shared/stock-items';
@@ -39,7 +39,7 @@ export function cuttingWrite(
     throw new BadRequestException(
       'Return the roll or mark it consumed and record its retained pieces.',
     );
-  const input = createStockItemSchema.safeParse({
+  const input = stockItemInputSchema.safeParse({
     fabricColorId: current.fabricColorId,
     isRemnant: current.isRemnant,
     isUsed: true,

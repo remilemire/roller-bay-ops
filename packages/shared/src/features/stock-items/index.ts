@@ -21,6 +21,7 @@ const fields = {
 export const createStockItemSchema = z
   .strictObject({
     ...fields,
+    initialLengthMm: fields.initialLengthMm.optional(),
     isRemnant: fields.isRemnant.default(false),
     isUsed: fields.isUsed.default(false),
     explicitLengthMm: fields.explicitLengthMm.default(null),
@@ -32,6 +33,17 @@ export const createStockItemSchema = z
   .superRefine((value, ctx) => {
     const issue = (path: string, message: string) =>
       ctx.addIssue({ code: 'custom', path: [path], message });
+    if (
+      value.initialLengthMm === undefined &&
+      (value.isRemnant ||
+        !value.isUsed ||
+        !value.radialDepthMm ||
+        !value.tubeOuterDiameterMm)
+    )
+      issue(
+        'initialLengthMm',
+        'Enter an initial length or provide a positive radial depth and tube diameter for a used roll.',
+      );
     if (value.isRemnant) {
       if (value.explicitLengthMm === null)
         issue('explicitLengthMm', 'Remnants require an explicit length.');
@@ -68,6 +80,13 @@ export const createStockItemSchema = z
         );
     }
   });
+
+// Only opening stock can derive its initial length. Subsequent writes must
+// preserve the stored baseline unless it is explicitly corrected.
+export const stockItemInputSchema = createStockItemSchema.safeExtend({
+  initialLengthMm: fields.initialLengthMm,
+});
+export type StockItemInput = z.infer<typeof stockItemInputSchema>;
 
 // Validate supplied fields here; cross-field rules need the current record and
 // are checked by the service after merging the patch under a row lock.
