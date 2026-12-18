@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useId, useRef, useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { X } from 'lucide-react';
+import { ChevronDown, X, type LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from './button';
 const SEARCH_DELAY_MS = 250;
@@ -9,8 +9,8 @@ const SEARCH_DELAY_MS = 250;
  * A single text input that searches as you type and lists the matches to pick
  * from. While the list is open the box holds only the search text and shows
  * the current selection as its placeholder; closed, it shows the selection.
- * The list renders in the document flow rather than floating, so it is never
- * clipped by a panel or dialog and needs no positioning.
+ * Form lists stay in flow to avoid clipping in dialogs. Toolbar filters open
+ * over the results so typing never moves the table.
  */
 export function Lookup({
   label,
@@ -22,6 +22,7 @@ export function Lookup({
   error,
   create,
   optional = false,
+  filter,
 }: {
   label: string;
   value: string;
@@ -37,12 +38,14 @@ export function Lookup({
       label: string;
       /** The prefix of the label that must stay on one line. */
       leadingIdentifier?: string;
+      detail?: string;
     }[];
     total: number;
   }>;
   selectedLabel?: string;
   error?: string;
   optional?: boolean;
+  filter?: { placeholder: string; icon: LucideIcon };
   /**
    * An extra last option that creates what the search names, offered once
    * the results for that search are in and `label` returns one for them.
@@ -70,9 +73,12 @@ export function Lookup({
   const result = useQuery({
     queryKey: [...queryKey, 'lookup', search, 1],
     queryFn: ({ signal }) => load(search, 1, signal),
-    placeholderData: keepPreviousData,
+    enabled: !filter || open,
+    placeholderData: filter ? undefined : keepPreviousData,
   });
-  const items = result.data?.items ?? [];
+  const query = term.trim();
+  const searching = !!filter && query !== search;
+  const items = searching ? [] : (result.data?.items ?? []);
   const total = result.data?.total ?? 0;
   const selected = value
     ? (picked[value] ??
@@ -80,7 +86,6 @@ export function Lookup({
       selectedLabel ??
       `Selected · ${value.slice(0, 8).toUpperCase()}`)
     : '';
-  const query = term.trim();
   const creating =
     create && query && search === query && result.data && !result.isFetching
       ? create.label(query, items)
@@ -112,7 +117,7 @@ export function Lookup({
   function clear() {
     onChange('');
     setTerm('');
-    setOpen(true);
+    setOpen(!filter);
   }
   function choose(index: number) {
     const item = items[index];
@@ -131,15 +136,109 @@ export function Lookup({
   }
   const listId = `${id}-list`;
   const labelId = `${id}-label`;
+  const options = (
+    <>
+      {open && (
+        <ul
+          id={listId}
+          ref={list}
+          className="combobox-list"
+          role="listbox"
+          aria-labelledby={labelId}
+          onMouseDown={(event) => event.preventDefault()}
+        >
+          {items.map((item, index) => (
+            <li
+              key={item.id}
+              id={`${id}-option-${index}`}
+              role="option"
+              aria-label={
+                item.detail ? `${item.label} ${item.detail}` : undefined
+              }
+              aria-selected={item.id === value}
+              className={cn(index === active && 'is-active')}
+              onMouseEnter={() => setActive(index)}
+              onClick={() => pick(item)}
+            >
+              {item.leadingIdentifier ? (
+                <>
+                  <span
+                    className="record-identifier"
+                    title={item.leadingIdentifier}
+                  >
+                    {item.leadingIdentifier}
+                  </span>
+                  {item.label.slice(item.leadingIdentifier.length)}
+                </>
+              ) : (
+                item.label
+              )}
+              {item.detail && <small>{item.detail}</small>}
+            </li>
+          ))}
+          {creating && (
+            <li
+              id={`${id}-option-${items.length}`}
+              role="option"
+              aria-selected={false}
+              className={cn(
+                'combobox-create',
+                active === items.length && 'is-active',
+              )}
+              onMouseEnter={() => setActive(items.length)}
+              onClick={() => choose(items.length)}
+            >
+              {creating}
+            </li>
+          )}
+          {!searching && !count && result.data && !result.error && (
+            <li className="combobox-empty" role="presentation">
+              No matches.
+            </li>
+          )}
+        </ul>
+      )}
+      {searching ? (
+        <small role="status">Searching…</small>
+      ) : result.error ? (
+        <div className="lookup-error" role="alert" id={`${id}-load-error`}>
+          <small className="field-error">Could not load options.</small>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onMouseDown={filter ? (event) => event.preventDefault() : undefined}
+            onClick={() => void result.refetch()}
+          >
+            Retry
+          </Button>
+        </div>
+      ) : result.isPending ? (
+        <small role="status">Loading options…</small>
+      ) : open && result.isFetching ? (
+        <small role="status">Searching…</small>
+      ) : open && total > items.length ? (
+        <small role="status">
+          Showing {items.length} of {total} matches. Keep typing to narrow the
+          list.
+        </small>
+      ) : null}
+    </>
+  );
+  const Icon = filter?.icon;
   return (
-    <div className="field">
-      <span className="field-label">
+    <div className={cn('field', filter && 'lookup-filter')}>
+      <span className={filter ? 'sr-only' : 'field-label'}>
         <label id={labelId} htmlFor={id}>
           {label}
         </label>
         {optional && <span className="field-optional">Optional</span>}
       </span>
       <div className="combobox">
+        {Icon && <Icon className="lookup-icon" aria-hidden size={15} />}
+        {filter && !value && (
+          <ChevronDown className="lookup-chevron" aria-hidden size={14} />
+        )}
         <input
           ref={input}
           id={id}
@@ -158,7 +257,12 @@ export function Lookup({
           aria-activedescendant={
             open && active < count ? `${id}-option-${active}` : undefined
           }
-          placeholder={selected || 'Type to search…'}
+          placeholder={
+            selected ||
+            (open && filter ? 'Type to search…' : filter?.placeholder) ||
+            'Type to search…'
+          }
+          title={(filter && selected) || undefined}
           value={open ? term : selected}
           onFocus={() => setOpen(true)}
           onClick={() => setOpen(true)}
@@ -184,7 +288,7 @@ export function Lookup({
             } else if (event.key === 'ArrowUp') {
               event.preventDefault();
               move(-1);
-            } else if (event.key === 'Tab' && open && count) {
+            } else if (event.key === 'Tab' && open && count && !filter) {
               // Tab walks the options; past either end it leaves the field.
               const next = active + (event.shiftKey ? -1 : 1);
               if (next < 0 || next >= count) close();
@@ -217,92 +321,15 @@ export function Lookup({
             aria-label={`Clear ${label}`}
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => {
-              clear();
               input.current?.focus();
+              clear();
             }}
           >
             <X size={14} />
           </button>
         )}
       </div>
-      {open && (
-        <ul
-          id={listId}
-          ref={list}
-          className="combobox-list"
-          role="listbox"
-          aria-labelledby={labelId}
-          onMouseDown={(event) => event.preventDefault()}
-        >
-          {items.map((item, index) => (
-            <li
-              key={item.id}
-              id={`${id}-option-${index}`}
-              role="option"
-              aria-selected={item.id === value}
-              className={cn(index === active && 'is-active')}
-              onMouseEnter={() => setActive(index)}
-              onClick={() => pick(item)}
-            >
-              {item.leadingIdentifier ? (
-                <>
-                  <span
-                    className="record-identifier"
-                    title={item.leadingIdentifier}
-                  >
-                    {item.leadingIdentifier}
-                  </span>
-                  {item.label.slice(item.leadingIdentifier.length)}
-                </>
-              ) : (
-                item.label
-              )}
-            </li>
-          ))}
-          {creating && (
-            <li
-              id={`${id}-option-${items.length}`}
-              role="option"
-              aria-selected={false}
-              className={cn(
-                'combobox-create',
-                active === items.length && 'is-active',
-              )}
-              onMouseEnter={() => setActive(items.length)}
-              onClick={() => choose(items.length)}
-            >
-              {creating}
-            </li>
-          )}
-          {!count && result.data && !result.error && (
-            <li className="combobox-empty" role="presentation">
-              No matches.
-            </li>
-          )}
-        </ul>
-      )}
-      {result.error ? (
-        <div className="lookup-error" role="alert" id={`${id}-load-error`}>
-          <small className="field-error">Could not load options.</small>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => void result.refetch()}
-          >
-            Retry
-          </Button>
-        </div>
-      ) : result.isPending ? (
-        <small role="status">Loading options…</small>
-      ) : open && result.isFetching ? (
-        <small role="status">Searching…</small>
-      ) : open && total > items.length ? (
-        <small role="status">
-          Showing {items.length} of {total} matches. Keep typing to narrow the
-          list.
-        </small>
-      ) : null}
+      {filter ? open && <div className="lookup-menu">{options}</div> : options}
       {error && (
         <small className="field-error" id={`${id}-error`}>
           {error}

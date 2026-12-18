@@ -1,15 +1,17 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ids, stock, user, timestamp } from '../../../tests/fixtures';
+import { stockKey } from './stock-items.api';
 import { StockScreen } from './stock-screen';
 
-const route = vi.hoisted(() => ({ search: '' }));
+const route = vi.hoisted(() => ({ search: '', push: vi.fn() }));
 vi.mock('next/navigation', () => ({
   useSearchParams: () => new URLSearchParams(route.search),
   usePathname: () => '/stock-items',
   useRouter: () => ({
+    push: route.push,
     replace(url: string) {
       route.search = new URL(url, location.href).search;
     },
@@ -51,32 +53,33 @@ const level = {
 afterEach(() => {
   Reflect.deleteProperty(HTMLTableRowElement.prototype, 'scrollIntoView');
   localStorage.clear();
+  route.push.mockReset();
 });
 
 it.each([
   ['state=on-hand&search=C1', 1, 'state=on-hand&search=C1'],
-  ['state=on-hand', 2, '?state=on-hand&page=2'],
+  ['state=on-hand', 2, 'state=on-hand'],
+  ['state=on-hand&page=2', 3, 'state=on-hand&page=2'],
   [
-    'state=on-hand&locationId=' + ids.user,
-    1,
-    '?state=on-hand&search=' + stock.id,
+    'state=on-hand&search=C1&zoneId=' + ids.zone,
+    2,
+    'state=on-hand&search=C1&zoneId=' + ids.zone,
   ],
-  [
-    'state=consumed&search=other&page=2',
-    1,
-    '?state=on-hand&search=' + stock.id,
-  ],
+  ['state=on-hand&search=other', 2, '?state=on-hand'],
+  ['state=on-hand&search=other', 0, 'state=on-hand&search=other'],
+  ['state=on-hand&locationId=' + ids.user, 1, '?state=on-hand'],
+  ['state=consumed&search=other&page=2', 1, '?state=on-hand'],
 ])(
-  'reveals only the newly saved row from %s',
+  'pins opening stock from %s until refresh (server page %i, or 0 for a failed read)',
   async (start, target, destination) => {
     route.search = start;
     const scroll = vi.fn();
     HTMLTableRowElement.prototype.scrollIntoView = scroll;
     const other = { ...stock, id: ids.item };
-    let saved = false;
+    let saves = 0;
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       if (init?.method === 'POST') {
-        saved = true;
+        saves++;
         return Response.json(stock, { status: 201 });
       }
       const url = new URL(String(input), location.href);
@@ -89,14 +92,19 @@ it.each([
         });
       if (url.pathname.endsWith('/locations/' + ids.user))
         return Response.json({ ...level, id: ids.user, label: '3' });
+      if (url.pathname.endsWith('/locations/zones/' + ids.zone))
+        return Response.json(zone);
       const params = url.searchParams;
+      if (saves && !target && !params.has('search'))
+        return new Response(null, { status: 503 });
       const page = Number(params.get('page') ?? 1);
       const hidden =
+        params.get('search') === 'other' ||
         params.get('isConsumed') === 'true' ||
         params.get('locationId') === ids.user;
       const items = hidden
         ? []
-        : saved && page === target
+        : saves && page === target
           ? [other, stock]
           : [other];
       return Response.json({
@@ -132,15 +140,43 @@ it.each([
     await operator.click(
       screen.getByRole('button', { name: 'Save stock item' }),
     );
+    if (!target) {
+      await waitFor(() =>
+        expect(route.push).toHaveBeenCalledWith('/stock-items/' + stock.id),
+      );
+      expect(saves).toBe(1);
+      expect(route.search).toBe(destination);
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      return;
+    }
     await waitFor(() => expect(scroll).toHaveBeenCalledOnce());
+    expect(route.push).not.toHaveBeenCalled();
+    expect(screen.getByRole('searchbox')).toHaveValue(
+      new URLSearchParams(destination).get('search') ?? '',
+    );
     expect(route.search).toBe(destination);
     const link = screen.getByRole('link', { name: /33333333/ });
-    expect(link).toHaveFocus();
+    expect(link).not.toHaveFocus();
+    expect(screen.getAllByRole('row')[1]).toBe(link.closest('tr'));
+    expect(link).toHaveTextContent('Just added');
     expect(scroll.mock.contexts[0]).toBe(link.closest('tr'));
     expect(link.closest('tr')).toHaveClass('stock-added');
     expect(screen.getByRole('row', { name: /DDDDDDDD/ })).not.toHaveClass(
       'stock-added',
     );
+    // A successful refresh restores the server page even when TanStack
+    // reuses the same data object because the response is unchanged.
+    await act(() => client.invalidateQueries({ queryKey: stockKey }));
+    await waitFor(() =>
+      expect(screen.getAllByRole('row')[1]).toHaveTextContent('DDDDDDDD'),
+    );
+    const currentPage = Number(
+      new URLSearchParams(destination).get('page') ?? 1,
+    );
+    expect(screen.getAllByRole('row')).toHaveLength(
+      target === currentPage ? 3 : 2,
+    );
+    expect(screen.queryByText('Just added')).not.toBeInTheDocument();
   },
 );
 
@@ -179,18 +215,16 @@ it.each([
       </QueryClientProvider>
     );
     const { rerender } = render(view());
+    const picker = screen.getByRole('combobox', { name: 'location filter' });
+    expect(picker).toHaveAttribute('placeholder', 'All locations');
+    await operator.click(picker);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     await operator.click(
-      screen.getByRole('button', { name: /Filter by location/ }),
+      await screen.findByRole('option', { name: address + ' ' + label }),
     );
-    await operator.click(screen.getByRole('button', { name: label }));
-    await operator.click(screen.getByRole('combobox', { name: label }));
-    await operator.click(await screen.findByRole('option', { name: address }));
     rerender(view());
-    expect(
-      await screen.findByRole('button', {
-        name: 'Filter by location, ' + address,
-      }),
-    ).toBeVisible();
+    expect(picker).toHaveValue(address);
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
     expect(Object.fromEntries(requests.at(-1)!)).toMatchObject({
       search: 'C1',
       isRemnant: 'true',

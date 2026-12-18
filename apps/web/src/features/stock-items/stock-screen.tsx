@@ -1,10 +1,11 @@
 'use client';
 import { StockListLayout, useStockListFilter } from './list-page-layout';
 import { RecordLink } from '@/components/records/record-link';
-import { useEffect, useRef, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
+import { hashKey, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { StockItem } from '@roller-bay/shared/stock-items';
 import { Layers3 } from 'lucide-react';
+import { useRouter } from 'next/navigation';
 import {
   Empty,
   ErrorNotice,
@@ -19,14 +20,20 @@ import { stockList } from './stock-items.api';
 import { StockEditor } from './stock-editor';
 import { allLocations, stockLocationFilter } from './stock-location-filter';
 
+function revealRow(row: HTMLTableRowElement | null) {
+  row?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+
 export function StockScreen() {
   const params = useListParams();
+  const router = useRouter();
   const units = useMeasurementUnits();
   const state = useStockListFilter();
   const client = useQueryClient();
   const location = stockLocationFilter(params);
+  const locationFilter = location && { [location.key]: location.id };
   const filters = {
-    ...(location && { [location.key]: location.id }),
+    ...locationFilter,
     search: params.search,
     page: params.page,
     isConsumed: state === 'consumed',
@@ -43,56 +50,89 @@ export function StockScreen() {
     ),
   });
   const [adding, setAdding] = useState(false);
-  const [createdId, setCreatedId] = useState<string>();
-  const createdRow = useRef<HTMLTableRowElement>(null);
-  const visibleId = query.data?.items.find((item) => item.id === createdId)?.id;
+  const [pin, setPin] = useState<{
+    item: StockItem;
+    view: string;
+    updatedAt: number;
+  }>();
+  const [expiredHighlight, setExpiredHighlight] = useState<string>();
+  const view = hashKey(list.queryKey);
+  const [previousView, setPreviousView] = useState(view);
+  // The save itself may navigate to compatible filters. Once we leave that
+  // view, returning to its cached page must not bring the pin back.
+  if (view !== previousView) {
+    setPreviousView(view);
+    if (pin && pin.view !== view) setPin(undefined);
+  }
+  const pinned =
+    pin?.view === view && pin.updatedAt === query.dataUpdatedAt
+      ? pin.item
+      : undefined;
+  const items = query.data?.items ?? [];
+  // Keep the complete server page when the new item belongs on a later page.
+  const rows = pinned
+    ? [pinned, ...items.filter((item) => item.id !== pinned.id)]
+    : items;
+
+  const highlightedId =
+    pinned?.id === expiredHighlight ? undefined : pinned?.id;
   useEffect(() => {
-    const row = createdRow.current;
-    if (!visibleId || !row) return;
-    // Let the dialog restore focus to its trigger before moving to the new link.
-    const focus = setTimeout(() => {
-      row.querySelector('a')?.focus({ preventScroll: true });
-      row.scrollIntoView({ block: 'center', inline: 'nearest' });
-    }, 0);
-    const clear = setTimeout(() => setCreatedId(undefined), 4000);
-    return () => {
-      clearTimeout(focus);
-      clearTimeout(clear);
-    };
-  }, [visibleId]);
+    if (!highlightedId) return;
+    const timer = setTimeout(() => setExpiredHighlight(highlightedId), 4000);
+    return () => clearTimeout(timer);
+  }, [highlightedId]);
 
   async function showCreatedItem(created: StockItem) {
-    // The editor refreshes the active page before closing. Stock is oldest first,
-    // but a concurrent receipt can push the saved row off the last page.
-    const current = client.getQueryData(list.queryKey);
-    const matches = (item: StockItem) => item.id === created.id;
-    if (current?.items.some(matches)) return;
-
+    // Retain the operator's filters only where they include this item.
     const keepRemnants = state === 'remnant' && created.isRemnant;
-    if (current && (state === 'on-hand' || keepRemnants)) {
-      const last = Math.ceil(current.total / current.pageSize);
-      if (last > 0 && last !== params.page) {
-        const result = await client
-          .fetchQuery(stockList({ ...filters, page: last }))
-          .catch(() => undefined);
-        if (result?.items.some(matches)) {
-          params.set({ page: last });
-          return;
-        }
-      }
-    }
-    // Fall back to ID search if filters hide the item or the page lookup failed.
-    params.set({
-      state: keepRemnants ? 'remnant' : 'on-hand',
-      search: created.id,
-      ...(location && created[location.key] !== location.id && allLocations),
+    const keepLocation = location && created[location.key] === location.id;
+    const term = params.search.trim().toLowerCase();
+    const search = [
+      created.fabricColorCode,
+      created.materialName,
+      created.id,
+    ].some((value) => value.toLowerCase().includes(term))
+      ? params.search
+      : '';
+    const nextState = keepRemnants ? 'remnant' : 'on-hand';
+    const changeFilters =
+      nextState !== state ||
+      search !== params.search ||
+      (location && !keepLocation);
+    const destination = changeFilters
+      ? stockList({
+          ...(keepLocation && locationFilter),
+          search,
+          page: 1,
+          isConsumed: false,
+          isVoided: false,
+          isRemnant: keepRemnants || undefined,
+        })
+      : list;
+
+    // The editor has already invalidated stock. Reuse the refreshed page
+    // and pin only this result, even if a later fetch returns identical rows.
+    const page = await client.fetchQuery({ ...destination, retry: false });
+    const updatedAt = client.getQueryState(destination.queryKey)!.dataUpdatedAt;
+    setPin({
+      item: page.items.find((item) => item.id === created.id) ?? created,
+      view: hashKey(destination.queryKey),
+      updatedAt,
     });
+    if (changeFilters)
+      params.set({
+        state: nextState,
+        search,
+        ...(!keepLocation && allLocations),
+      });
   }
 
   async function closeEditor(created?: StockItem) {
     if (created) {
-      await showCreatedItem(created);
-      setCreatedId(created.id);
+      // A failed list read after a successful save must never prompt a second POST.
+      await showCreatedItem(created).catch(() =>
+        router.push(`/stock-items/${created.id}`),
+      );
     }
     setAdding(false);
   }
@@ -108,7 +148,7 @@ export function StockScreen() {
               error={query.error}
               retry={() => void query.refetch()}
             />
-          ) : !query.isPending && !query.data.items.length ? (
+          ) : !query.isPending && !rows.length ? (
             <Empty title="No fabric found">
               {location
                 ? 'Try another location or clear the location filter.'
@@ -126,11 +166,11 @@ export function StockScreen() {
           )
         }
       >
-        {query.data?.items.map((item) => (
+        {rows.map((item) => (
           <tr
             key={item.id}
-            ref={item.id === createdId ? createdRow : undefined}
-            className={item.id === createdId ? 'stock-added' : undefined}
+            ref={item.id === pinned?.id ? revealRow : undefined}
+            className={item.id === highlightedId ? 'stock-added' : undefined}
           >
             <td>
               <RecordLink
@@ -139,6 +179,9 @@ export function StockScreen() {
               >
                 <span className="cell-icon">
                   <Layers3 size={17} />
+                  {item.id === highlightedId && (
+                    <span className="sr-only">Just added</span>
+                  )}
                 </span>
                 <span>
                   <strong>{item.fabricColorCode}</strong>

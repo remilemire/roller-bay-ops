@@ -1,18 +1,13 @@
 'use client';
 
-import { useState } from 'react';
 import { skipToken, useQuery } from '@tanstack/react-query';
-import { MapPin, X } from 'lucide-react';
+import { MapPin } from 'lucide-react';
 import { stockItemQuerySchema } from '@roller-bay/shared/stock-items';
-import { Button } from '@/components/ui/button';
-import { Dialog } from '@/components/ui/dialog';
 import { Lookup } from '@/components/ui/lookup';
-import { SegmentedControl } from '@/components/ui/segmented-control';
 import {
   locationAddress,
   locationsKey,
   lookupLocations,
-  type LocationKind,
 } from '@/features/locations';
 import { useListParams } from '@/lib/use-list-params';
 
@@ -33,75 +28,67 @@ export function stockLocationFilter(params: ReturnType<typeof useListParams>) {
   }
 }
 
-export function StockLocationFilter() {
+export function StockLocationFilter({ inert }: { inert: boolean }) {
   const params = useListParams();
   const selected = stockLocationFilter(params);
-  const [kind, setKind] = useState<LocationKind | null>(null);
-  const scope = scopes.find((option) => option.value === kind);
   const address = useQuery({
     queryKey: [...locationsKey, 'address', selected?.value, selected?.id],
-    queryFn: selected
-      ? ({ signal }) => locationAddress(selected.value, selected.id, signal)
-      : skipToken,
+    queryFn:
+      selected && !inert
+        ? ({ signal }) => locationAddress(selected.value, selected.id, signal)
+        : skipToken,
   });
-  const label = selected
-    ? (address.data ??
-      (address.isError ? 'Location unavailable' : 'Loading location…'))
-    : 'All locations';
-
   return (
-    <div className="inline-actions">
-      <Button
-        variant="outline"
-        aria-haspopup="dialog"
-        aria-label={`Filter by location, ${label}`}
-        title={label}
-        onClick={() => setKind(selected?.value ?? 'levels')}
-      >
-        <MapPin size={16} />
-        <span className="max-w-48 truncate">{label}</span>
-      </Button>
-      {selected && (
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label="Clear location filter"
-          onClick={() => params.set(allLocations)}
-        >
-          <X size={16} />
-        </Button>
-      )}
-      {scope && (
-        <Dialog
-          open
-          onOpenChange={(open) => {
-            if (!open) setKind(null);
-          }}
-          title="Filter by location"
-        >
-          <div className="form-stack">
-            <SegmentedControl
-              label="Location type"
-              value={scope.value}
-              options={scopes}
-              onChange={setKind}
-            />
-            <Lookup
-              key={scope.value}
-              label={scope.label}
-              value=""
-              queryKey={[...locationsKey, 'stock-filter', scope.value]}
-              load={(search, page, signal) =>
-                lookupLocations(search, page, signal, scope.value)
-              }
-              onChange={(id) => {
-                params.set({ ...allLocations, [scope.key]: id });
-                setKind(null);
-              }}
-            />
-          </div>
-        </Dialog>
-      )}
-    </div>
+    <Lookup
+      label="location filter"
+      filter={{ placeholder: 'All locations', icon: MapPin }}
+      value={selected ? `${selected.key}/${selected.id}` : ''}
+      selectedLabel={
+        address.data ??
+        (address.isError ? 'Location unavailable' : 'Loading location…')
+      }
+      queryKey={[...locationsKey, 'stock-filter']}
+      load={lookupStockLocations}
+      onChange={(value) => {
+        if (!value) return params.set(allLocations);
+        const [key, id] = value.split('/');
+        if (key && id) params.set({ ...allLocations, [key]: id });
+      }}
+    />
   );
+}
+
+// One search covers whole zones, sections and individual levels. Include
+// the scope in each option's identity so selection restores the right filter.
+async function lookupStockLocations(
+  search: string,
+  page: number,
+  signal: AbortSignal,
+) {
+  const results = await Promise.all(
+    scopes.map(async (scope) => {
+      const result = await lookupLocations(search, page, signal, scope.value);
+      return {
+        total: result.total,
+        items: result.items.map((item) => ({
+          id: `${scope.key}/${item.id}`,
+          label: item.label,
+          detail: scope.label,
+        })),
+      };
+    }),
+  );
+  const items = results.flatMap((result) => result.items);
+  // A level search also returns its ancestors. Put the matching address
+  // first so Enter on "A2" selects level A / 2 instead of the whole zone.
+  const compact = (text: string) => text.toLowerCase().replace(/[\s/-]+/g, '');
+  const term = compact(search);
+  if (term) {
+    const matches = (label: string) => Number(compact(label).includes(term));
+    items.sort((a, b) => matches(b.label) - matches(a.label));
+  }
+  return {
+    total: results.reduce((sum, result) => sum + result.total, 0),
+    items,
+  };
 }

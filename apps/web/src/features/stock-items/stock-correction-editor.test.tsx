@@ -13,21 +13,9 @@ vi.mock('@/features/auth/auth-boundary', () => ({
   }),
   useCanManage: () => true,
 }));
-vi.mock('@/components/ui/lookup', () => ({
-  Lookup: ({
-    label,
-    value,
-    onChange,
-  }: {
-    label: string;
-    value: string;
-    onChange: (value: string) => void;
-  }) => (
-    <label>
-      {label}
-      <input value={value} onChange={(e) => onChange(e.target.value)} />
-    </label>
-  ),
+vi.mock('@/features/locations', () => ({
+  locationsKey: ['locations'],
+  lookupLocations: async () => ({ items: [], total: 0 }),
 }));
 const result = {
   eventId: ids.receipt,
@@ -72,6 +60,9 @@ it('pins stock and units during refetch, reviews changes and retries the exact u
     <StockCorrectionEditor item={stock} close={close} />,
     { wrapper: Wrapper },
   );
+  expect(screen.getByRole('combobox', { name: 'Location' })).toHaveValue(
+    'Warehouse / A / 2',
+  );
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   const actor = userEvent.setup();
   const width = screen.getByLabelText('Width (in)');
@@ -89,6 +80,7 @@ it('pins stock and units during refetch, reviews changes and retries the exact u
     'Measured width again',
   );
   await actor.click(screen.getByRole('button', { name: 'Review changes' }));
+  expect(screen.getByText('Warehouse / A / 2')).toBeVisible();
   expect(requests).toHaveLength(0);
   await actor.click(screen.getByRole('button', { name: 'Save correction' }));
   await screen.findByRole('alert');
@@ -99,7 +91,7 @@ it('pins stock and units during refetch, reviews changes and retries the exact u
   expect(requests[0]!.body).toMatchObject({
     expectedRevision: stock.revision,
     reason: 'Measured width again',
-    changes: { widthMm: 2032 },
+    changes: { widthMm: 2032, locationId: stock.locationId },
   });
   expect((requests[0]!.body as { changes: object }).changes).not.toHaveProperty(
     'radialDepthMm',

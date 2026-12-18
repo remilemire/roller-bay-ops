@@ -30,6 +30,7 @@ export function CorrectionSubmit({
   close,
   userId,
   units,
+  referenceLabels,
 }: {
   endpoint: string;
   schema: z.ZodType;
@@ -46,6 +47,7 @@ export function CorrectionSubmit({
   userId: string;
   /** The units the form was opened with, so the review reads like the form. */
   units: MeasurementUnits;
+  referenceLabels?: Record<string, string>;
 }) {
   const scope = `correction:${userId}:${endpoint}`;
   const [reason, setReason] = useState('');
@@ -160,7 +162,11 @@ export function CorrectionSubmit({
       {review !== null && (
         <section>
           <h3>Review correction</h3>
-          <CorrectionReview value={review} units={units} />
+          <CorrectionReview
+            value={review}
+            units={units}
+            referenceLabels={referenceLabels}
+          />
         </section>
       )}
       <div className="form-actions">
