@@ -42,7 +42,7 @@ export function StockEditor({
     defaultValues: {
       fabricColorId: '',
       locationId: '',
-      kind: 'new',
+      kind: 'used',
       width: '',
       initialLength: '',
       explicitLength: '',

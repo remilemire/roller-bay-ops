@@ -45,6 +45,9 @@ it('shows rejected values beside their fields and clears one once it is edited',
       <StockEditor close={vi.fn()} />
     </QueryClientProvider>,
   );
+  const kind = screen.getByLabelText('Stock type');
+  expect(kind).toHaveDisplayValue('Used roll');
+  await user.selectOptions(kind, 'new');
   const width = screen.getByLabelText('Width (in)');
   await user.type(width, '0');
   await user.type(screen.getByLabelText('Initial length (yd)'), '30');
