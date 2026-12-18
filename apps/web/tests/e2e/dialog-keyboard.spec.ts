@@ -1,20 +1,22 @@
 import { expect, test } from '@playwright/test';
 import { ids, mockApi } from './fixtures';
 
-for (const { title, url, field, action } of [
+for (const { title, url, role, field, action } of [
   {
     title: 'Add opening stock',
     url: '/stock-items',
+    role: 'combobox',
     field: 'Location',
     action: 'Save stock item',
   },
   {
     title: 'Correct stock',
     url: `/stock-items/${ids.stock}`,
+    role: 'textbox',
     field: 'Reason for correction',
     action: 'Review changes',
   },
-]) {
+] as const) {
   test(`${title} keeps the input and footer reachable with a keyboard`, async ({
     page,
   }) => {
@@ -22,7 +24,7 @@ for (const { title, url, field, action } of [
     await page.goto(url);
     await page.getByRole('button', { name: title, exact: true }).click();
     const dialog = page.getByRole('dialog', { name: title });
-    const input = dialog.getByLabel(field, { exact: true });
+    const input = dialog.getByRole(role, { name: field, exact: true });
     await input.focus();
     const fullHeight = (await dialog.boundingBox())!.height;
 
