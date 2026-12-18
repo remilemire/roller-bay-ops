@@ -19,6 +19,7 @@ import {
   measurementHelp,
 } from '@/lib/measurements';
 import { CorrectionSubmit } from '@/components/corrections/correction-submit';
+import { stockLocationLabel } from './stock-location';
 // Request-body change keys and the form fields that edit them.
 const CHANGE_FIELDS: Record<string, string> = {
   widthMm: 'width',
@@ -43,7 +44,7 @@ export function StockCorrectionEditor({
   const user = useCurrentUser();
   const live = useMeasurementUnits();
   const [units] = useState(live);
-  const [original] = useState(item);
+  const locationLabel = stockLocationLabel(item);
   const [width, setWidth] = useState(
     fieldInput(units, 'rollWidth', item.widthMm),
   );
@@ -77,6 +78,7 @@ export function StockCorrectionEditor({
     >
       <CorrectionSubmit
         userId={user.id}
+        referenceLabels={{ [item.locationId]: locationLabel }}
         units={units}
         endpoint={`/stock-items/${item.id}/${voiding ? 'void' : 'corrections'}`}
         schema={voiding ? stockVoidSchema : stockCorrectionSchema}
@@ -85,7 +87,7 @@ export function StockCorrectionEditor({
           CHANGE_FIELDS[path.replace(/^changes\./, '')] ?? null
         }
         makeBody={() => ({
-          expectedRevision: original.revision,
+          expectedRevision: item.revision,
           ...(!voiding
             ? {
                 changes: {
@@ -96,7 +98,7 @@ export function StockCorrectionEditor({
                     : null,
                   // Only submit depth when it changed, so unrelated edits retain the stored thickness.
                   ...(fieldValue(units, 'radialDepth', depth) !==
-                  original.radialDepthMm
+                  item.radialDepthMm
                     ? { radialDepthMm: fieldValue(units, 'radialDepth', depth) }
                     : {}),
                   tubeOuterDiameterMm: item.isRemnant
@@ -106,7 +108,7 @@ export function StockCorrectionEditor({
                   locationId,
                   consumedAt:
                     consumed === 'yes'
-                      ? (original.consumedAt ?? new Date().toISOString())
+                      ? (item.consumedAt ?? new Date().toISOString())
                       : null,
                 },
               }
@@ -193,6 +195,9 @@ export function StockCorrectionEditor({
               <Lookup
                 label="Location"
                 value={locationId}
+                selectedLabel={
+                  locationId === item.locationId ? locationLabel : undefined
+                }
                 onChange={setLocation}
                 error={errors.locationId}
                 queryKey={locationsKey}

@@ -18,26 +18,31 @@ const stockLink = (id: string) => (
 export function CorrectionReview({
   value,
   units,
+  referenceLabels,
 }: {
   value: unknown;
   units: MeasurementUnits;
+  referenceLabels?: Record<string, string>;
 }) {
   const client = useQueryClient();
   // Lookup labels are already loaded by the form. Keep the ID as a fallback.
   const options = z.object({
     items: z.array(z.object({ id: z.string(), label: z.string() })),
   });
-  const labels = Object.fromEntries(
-    client
-      .getQueryCache()
-      .findAll({ predicate: (query) => query.queryKey.includes('lookup') })
-      .flatMap((query) => {
-        const result = options.safeParse(query.state.data);
-        return result.success
-          ? result.data.items.map((item) => [item.id, item.label])
-          : [];
-      }),
-  );
+  const labels = {
+    ...referenceLabels,
+    ...Object.fromEntries(
+      client
+        .getQueryCache()
+        .findAll({ predicate: (query) => query.queryKey.includes('lookup') })
+        .flatMap((query) => {
+          const result = options.safeParse(query.state.data);
+          return result.success
+            ? result.data.items.map((item) => [item.id, item.label])
+            : [];
+        }),
+    ),
+  };
   const stock = stockCorrectionSchema.safeParse(value);
   if (stock.success)
     return (
